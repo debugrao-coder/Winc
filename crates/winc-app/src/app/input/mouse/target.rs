@@ -113,7 +113,7 @@ impl App {
         client.extend(self.tab_bar_controls());
         client.extend(self.background_tab_controls());
         client.extend(self.pane_divider_grips());
-        client.extend(self.sidebar_tabs().iter().map(|(r, _)| *r));
+        client.extend(self.pinned_sidebar_tabs().iter().map(|(r, _)| *r));
         client.extend(self.hits.tree_tools.iter().map(|(r, _)| *r));
         client.extend(self.hits.terminal.iter().map(|(r, _)| *r));
         client.extend(self.hits.terminal_groups.iter().flatten().map(|(r, _)| *r));
@@ -131,7 +131,7 @@ impl App {
             .into_iter()
             .flatten(),
         );
-        if self.panels.sidebar.visible {
+        if self.sidebar_interactive() {
             client.push(l.splitter);
         }
         client.retain(|r| r.w > 0.0 && r.h > 0.0 && r.y < TOP_BAR_END && r.bottom() > 0.0);
@@ -915,7 +915,7 @@ impl App {
         }
 
         let tree = self.layout.tree;
-        if self.panels.sidebar.visible && tree.contains(x, y) {
+        if self.sidebar_interactive() && tree.contains(x, y) {
             let rows = self.editor.workspace.as_ref().map_or(0, |w| w.rows().len());
             let content = (rows as f32 + 1.0) * TREE_ROW;
 

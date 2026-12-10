@@ -54,6 +54,7 @@ impl App {
             Setting::RestoreWindow => self.config.restore_window != Some(false),
             Setting::OpenFilesInNewWindow => self.config.open_files_in_new_window == Some(true),
             Setting::Animations => self.animations_on(),
+            Setting::SidebarAutoHide => self.sidebar_hover_reveal_enabled(),
             Setting::SmoothScrolling => self.smooth_scrolling(),
             Setting::CompactFolders => self.config.compact_folders != Some(false),
             Setting::TreeDetails => self.tree_details(),
@@ -200,6 +201,13 @@ impl App {
             Setting::RestoreWindow => self.config.restore_window = Some(on),
             Setting::OpenFilesInNewWindow => self.config.open_files_in_new_window = Some(on),
             Setting::Animations => self.config.ui_animations = Some(on),
+            Setting::SidebarAutoHide => {
+                self.config.ui_sidebar_hover_reveal = Some(on);
+                // 关掉自动隐藏就回到侧栏常驻：收起的那一份立刻固定显示，滑出的那一份并入。
+                if !on && !self.panels.sidebar.visible {
+                    self.set_sidebar(true);
+                }
+            }
             Setting::SmoothScrolling => self.config.smooth_scrolling = Some(on),
             Setting::CompactFolders => self.config.compact_folders = Some(on),
             Setting::TreeDetails => self.config.tree_show_details = Some(on),

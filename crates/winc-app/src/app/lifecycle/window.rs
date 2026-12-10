@@ -31,6 +31,7 @@ impl App {
     /// 处理光标离开窗口：清除悬停状态，并解除标签宽度的锁定。
     pub(crate) fn cursor_left(&mut self) {
         self.pointer.cursor_inside = false;
+        self.retract_sidebar_hover();
         self.dismiss_lsp_hover();
         self.overlays.tooltip.lsp_dismissed = false;
         if self.tabs.width_lock.take().is_some() || self.preview.markdown.drag.clear_hover() {
@@ -433,11 +434,13 @@ impl App {
             0
         };
         let (panel, shown) = (self.panels.sidebar.width, self.sidebar_shown());
+        let hover = self.sidebar_hover_shown();
         self.layout = Layout::compute(
             w,
             h,
             panel,
             shown,
+            hover,
             rows,
             picker_rows,
             self.gutter_width(),

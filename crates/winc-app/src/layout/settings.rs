@@ -197,6 +197,8 @@ pub enum Setting {
     OpenFilesInNewWindow,
     /// 播放界面的过渡动画。
     Animations,
+    /// 侧栏收起时，鼠标移到编辑区左边缘把侧栏临时滑出（`ui.sidebarHoverReveal`）。
+    SidebarAutoHide,
     /// 鼠标滚轮平滑滚动（`editor.smoothScrolling`）。
     SmoothScrolling,
     /// 窗口的背景图片（`ui.backgroundImage`）。

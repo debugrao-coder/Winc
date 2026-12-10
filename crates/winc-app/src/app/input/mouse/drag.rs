@@ -20,6 +20,36 @@ impl App {
         }
     }
 
+    /// 侧栏自动隐藏时，鼠标进入编辑区左侧的热区就把侧栏滑出；移出侧栏后延后收回。
+    ///
+    /// 侧栏固定显示时不做任何事；拖动期间不改变滑出状态，避免误触和拖到一半收走。
+    fn sync_sidebar_hover_reveal(&mut self, x: f32, y: f32) {
+        // 拖动期间保持现状：拖分隔条或拖文件时侧栏不该中途收走，拖选文字时也不该滑出。
+        if !matches!(self.pointer.drag, Drag::None) {
+            return;
+        }
+        if self.panels.sidebar.visible {
+            return;
+        }
+        if !self.sidebar_hover_reveal_enabled() {
+            self.retract_sidebar_hover();
+            return;
+        }
+        // 热区贴着编辑区左侧，从窗口的缩放边框之后起算：去左边缘调窗口大小不会误触发。
+        let editor = self.layout.editor;
+        let inset = crate::app::lifecycle::title_bar::RESIZE_EDGE.max(8.0);
+        let hot = x >= editor.x + inset
+            && x <= editor.x + crate::theme::SIDEBAR_HOVER_ZONE
+            && y >= editor.y
+            && y <= editor.bottom();
+        let inside = self.layout.sidebar.right() > 0.0 && self.layout.sidebar.contains(x, y);
+        if inside || hot {
+            self.set_sidebar_hover(true);
+        } else {
+            self.release_sidebar_hover();
+        }
+    }
+
     /// 处理鼠标移动到窗口坐标 (`x`, `y`)（逻辑像素）：更新悬停、指针样式和进行中的拖动。
     pub(in crate::app) fn on_mouse_move(&mut self, x: f32, y: f32) {
         let moved = self.pointer.mouse != (x, y);
@@ -27,6 +57,7 @@ impl App {
         if moved {
             self.restart_blame_hover();
         }
+        self.sync_sidebar_hover_reveal(x, y);
     }
 
     /// [`Self::on_mouse_move`] 中更新悬停、指针样式和拖动的部分。

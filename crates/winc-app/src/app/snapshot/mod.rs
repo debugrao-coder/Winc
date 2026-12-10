@@ -38,6 +38,7 @@ mod remote;
 mod selected;
 mod settings;
 mod shots;
+mod sidebar_hover;
 mod status;
 mod table;
 #[cfg(unix)]
@@ -159,6 +160,8 @@ fn blank_app(dark: bool) -> App {
     // 日志的测试按编辑区模式写：日志是编辑区的标签。Git 面板（默认的面板模式）由
     // `git::panel` 的测试另外检查。配置不改：设置页的测试按全部取默认值检查。
     app.git.panel.docked = false;
+    // 现有用例都按「打开目录侧栏常驻」写的；自动隐藏的行为由 `sidebar_hover` 模块单独覆盖。
+    app.panels.sidebar.hover_reveal_off = true;
     app.relayout();
     app
 }

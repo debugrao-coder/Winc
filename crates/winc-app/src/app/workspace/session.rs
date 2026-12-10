@@ -255,6 +255,15 @@ impl App {
         {
             self.update_state(move |state| state.rename_folder(&real, &root));
         }
+        // 打开目录之前有没有这个目录的现场。`folder_opened` 会给新目录记一个空现场，
+        // 之后按现场恢复侧栏时要把这个新建的排除掉，否则新目录一律被当成钉住过。
+        let had_session = match &project {
+            Some(project) => self.state.session_for(&project.file).is_some(),
+            None => self
+                .editor
+                .root()
+                .is_some_and(|root| self.state.session_for(root).is_some()),
+        };
         self.folder_opened();
         let focus = match self.panels.sidebar.view {
             SidebarView::Files => Focus::Tree,
@@ -274,6 +283,20 @@ impl App {
             }),
             None => self.state.session_for(&root).cloned(),
         };
+        // 打开前就有现场的目录按记录恢复侧栏：记了收起就收起，记了显示就钉住。
+        // 新目录没有记录，保持 `folder_opened` 的结果——自动隐藏开启则默认收起。
+        match (
+            had_session,
+            session.as_ref().map(|session| session.sidebar_hidden),
+        ) {
+            (true, Some(true)) => self.set_sidebar(false),
+            (true, Some(false)) => self.set_sidebar(true),
+            _ => {}
+        }
+        // 侧栏收着时焦点不能留在里面。
+        if !self.sidebar_interactive() && self.focus_in_sidebar() {
+            self.set_focus(Focus::Editor);
+        }
         // 单独打开一组中的打开的目录时不恢复附加的目录，这一组仍记在会话里。
         let alone = self.disk.open_alone.take().is_some_and(|path| path == root);
         self.disk.solo = alone && session.as_ref().is_some_and(|s| !s.folders.is_empty());
@@ -377,7 +400,10 @@ impl App {
     pub(super) fn folder_opened(&mut self) {
         self.reset_folder_views();
         self.watch_folder();
-        self.set_sidebar(true);
+        // 自动隐藏开启时打开目录默认收起，靠鼠标滑出；关掉后回到打开即固定显示的旧行为。
+        if !self.sidebar_hover_reveal_enabled() {
+            self.set_sidebar(true);
+        }
         if self.panels.sidebar.view == SidebarView::Search
             && !self.panels.global.query.text().is_empty()
         {

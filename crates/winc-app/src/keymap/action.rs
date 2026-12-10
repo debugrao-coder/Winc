@@ -297,6 +297,8 @@ pub enum Action {
     FindInFolder,
 
     ToggleSidebar,
+    /// 切换侧栏自动隐藏：开启时默认收起、鼠标滑出；关闭时侧栏常驻。
+    ToggleSidebarAutoHide,
     FocusSidebar,
     ShowFiles,
     ShowOutline,

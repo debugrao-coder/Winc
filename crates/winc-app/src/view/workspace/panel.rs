@@ -39,7 +39,7 @@ const COVER_FADE: f32 = 20.0;
 pub(super) fn draw_view_tabs(app: &App, frame: &mut Frame<'_>) {
     let p = &*app.palette;
     let clip = app.layout.sidebar;
-    let tabs = app.sidebar_tabs();
+    let tabs = app.pinned_sidebar_tabs();
     let (Some(first), Some(last)) = (tabs.first(), tabs.last()) else {
         return;
     };
@@ -1305,7 +1305,11 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
         }
         Hover::TabList => Some((app.tabs.list?, t!("workspace-tip-all-tabs").to_owned())),
         Hover::ViewTab(view) => {
-            let rect = app.sidebar_tabs().into_iter().find(|(_, v)| *v == view)?.0;
+            let rect = app
+                .pinned_sidebar_tabs()
+                .into_iter()
+                .find(|(_, v)| *v == view)?
+                .0;
             let label = match (view, app.commit_count_text()) {
                 (SidebarView::Commit, Some(count)) => {
                     let name = t!("workspace-tip-commit-changes", count = count);

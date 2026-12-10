@@ -126,6 +126,7 @@ impl Setting {
             | Setting::RestoreWindow
             | Setting::OpenFilesInNewWindow
             | Setting::Animations
+            | Setting::SidebarAutoHide
             | Setting::SmoothScrolling
             | Setting::RemoteImages
             | Setting::MarkdownFitTables
