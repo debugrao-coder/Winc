@@ -722,6 +722,10 @@ pub const DEFAULT_PANEL_WIDTH: f32 = 300.0;
 ///
 /// 应用在顶栏左端绘制窗口按钮的窗口按 [`crate::layout::min_panel_width`] 另行加宽。
 pub const MIN_PANEL_WIDTH: f32 = 230.0;
+/// 侧栏收起时，鼠标进入编辑区左边缘这一段宽度内就把侧栏临时滑出。
+///
+/// 比窗口的缩放边框宽得多，并且从缩放边框之后算起：去左边缘调窗口大小时不会误触发。
+pub const SIDEBAR_HOVER_ZONE: f32 = 24.0;
 /// 专注模式中光标所在段落以外的内容的不透明度：文字仍能看清，又明显淡于正在写的段落。
 pub const FOCUS_DIM: f32 = 0.35;
 /// 文件树一行的高度。

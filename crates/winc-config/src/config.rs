@@ -78,6 +78,8 @@ pub struct Config {
     ///
     /// 没写时跟随系统的「减弱动态效果」设置；系统没有该设置或未读取时为是。
     pub ui_animations: Option<bool>,
+    /// 侧栏收起时，鼠标移到窗口左边缘是否把侧栏临时滑出（移开后自动收回），默认为是。
+    pub ui_sidebar_hover_reveal: Option<bool>,
     /// 制表符的显示宽度（空格数）；文件用制表符缩进时，也是每级缩进的宽度。
     ///
     /// 空格缩进的宽度不取此值，按文件内容判断，判断不出时用语言的默认缩进。
@@ -943,14 +945,16 @@ impl SmoothCaret {
 }
 
 /// Markdown 预览正文的最大宽度：更宽的预览中正文居中、两侧留白。
+///
+/// 没写这一项时默认铺满预览区域；想要阅读宽度，在设置里选标准或宽。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TextWidth {
     /// 适合连续阅读的宽度。
-    #[default]
     Standard,
     /// 比标准宽，适合宽表格和代码较多的文档。
     Wide,
     /// 铺满预览区域。
+    #[default]
     Full,
 }
 

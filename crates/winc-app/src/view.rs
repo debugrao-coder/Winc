@@ -51,8 +51,8 @@ use find_bar::draw_search;
 use overlays::{draw_conflict, draw_goto, draw_notice_stack, draw_picker};
 use status::draw_status;
 use workspace::sidebar::{
-    draw_sidebar, draw_sidebar_button, draw_tree_overflow, draw_tree_overflow_closing,
-    tree_overflow,
+    draw_sidebar, draw_sidebar_button, draw_sidebar_overlay_shadow, draw_tree_overflow,
+    draw_tree_overflow_closing, sidebar_overlay_body, tree_overflow,
 };
 use workspace::top_bar::{draw_top_bar, draw_window_controls};
 
@@ -170,11 +170,14 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
     app.begin_scrollbars();
 
-    if layout.sidebar.right() > 0.0 {
+    // 悬停滑出的侧栏浮在窗格和面板之上：等它们画完再画，否则会被从窗口左边距起铺的编辑区
+    // 底色盖掉。
+    let overlay_sidebar = !app.sidebar_open() && layout.sidebar.right() > 0.0;
+    if layout.sidebar.right() > 0.0 && !overlay_sidebar {
         draw_sidebar(app, frame);
     }
     // 本帧没有绘制工具栏（侧栏收起或处于搜索视图）时，收起动画直接结束，不需要额外一帧。
-    if app.hits.tree_tools.is_empty() && app.hits.tree_more.is_none() {
+    if !overlay_sidebar && app.hits.tree_tools.is_empty() && app.hits.tree_more.is_none() {
         app.motion.tool_fold.settle();
     }
 
@@ -203,7 +206,27 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     draw_sidebar_button(app, frame);
     draw_window_controls(app, frame);
     draw_status(app, frame);
-    draw_island_corners(app, frame, !covered && !git_full, !git_full);
+    draw_island_corners(
+        app,
+        frame,
+        !covered && !git_full,
+        !git_full && !overlay_sidebar,
+    );
+    // 浮层侧栏画在圆角修整之后：滑出时编辑区卡片和侧栏同起点，它的圆角修整会压到侧栏上。
+    if overlay_sidebar {
+        draw_sidebar_overlay_shadow(app, frame);
+        // 浮层自带底色：整块侧栏底色只在 `frame.base()` 里铺过一次，随后被顶栏和编辑区卡片的
+        // 底色盖掉。这里不补，文件树的文字就直接画在正文像素上。
+        frame.rect(sidebar_overlay_body(app), app.palette.sidebar_bg);
+        draw_sidebar(app, frame);
+        // 卡片底部两角照固定显示时修圆；顶部贴着标签栏，保持平直。
+        let corners = app.island_corners(layout.sidebar);
+        frame.round_surface_corners(
+            sidebar_overlay_body(app),
+            [0.0, 0.0, corners[2], corners[3]],
+            app.palette.frame_bg,
+        );
+    }
     draw_file_drop(app, frame);
     draw_tree_overflow_closing(app, frame);
     draw_tree_overflow(app, frame);

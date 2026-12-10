@@ -17,7 +17,7 @@ impl App {
             return None;
         }
 
-        if let Some(view) = hit(&self.sidebar_tabs(), x, y) {
+        if let Some(view) = hit(&self.pinned_sidebar_tabs(), x, y) {
             return Some(Hover::ViewTab(view));
         }
         // 第二行的项目和分支，三个视图都一样。
@@ -27,7 +27,7 @@ impl App {
 
         // 文件视图底部的大纲：按绘制时记下的位置找；分隔条由 `Target::Splitter` 处理。
         if self.layout.outline.contains(x, y) {
-            if self.panels.sidebar.visible && self.layout.splitter.contains(x, y) {
+            if self.sidebar_interactive() && self.layout.splitter.contains(x, y) {
                 return None;
             }
             return Some(hit(&self.hits.outline, x, y).map_or(Hover::None, Hover::Outline));
@@ -314,7 +314,7 @@ impl App {
     /// 这一行，与看到的一致；其他高度仍可拖动分隔条。鼠标从编辑区一侧移到分隔条上时没有行在写
     /// 全名，分隔条照常可以拖动。
     pub(super) fn on_sidebar_splitter(&self, x: f32, y: f32) -> bool {
-        self.panels.sidebar.visible
+        self.sidebar_interactive()
             && self.layout.splitter.contains(x, y)
             && !self.over_tree_overflow_row(y)
             && !self.over_commit_overflow_row(y)
@@ -355,7 +355,7 @@ impl App {
         }
 
         // 点击切换按钮：已在该页时也把焦点交给它（文件树或搜索输入框）。
-        if let Some(view) = hit(&self.sidebar_tabs(), x, y) {
+        if let Some(view) = hit(&self.pinned_sidebar_tabs(), x, y) {
             match view {
                 SidebarView::Files => self.show_files(),
                 SidebarView::Search => self.show_global_search(false, None),
@@ -370,7 +370,7 @@ impl App {
         }
 
         if self.layout.outline.contains(x, y) {
-            if self.panels.sidebar.visible && self.layout.splitter.contains(x, y) {
+            if self.sidebar_interactive() && self.layout.splitter.contains(x, y) {
                 return false;
             }
             self.click_outline(x, y);

@@ -52,6 +52,16 @@ pub struct Sidebar {
     pub(crate) view: SidebarView,
     /// 切换侧栏视图时，视图切换器中选中的一段从上一个视图滑入：记录上一个视图和动画时钟。
     pub(crate) view_slide: Option<(SidebarView, crate::app::animation::Clock)>,
+    /// 侧栏收起时，鼠标移到编辑区左边缘临时滑出的那一份。
+    pub(in crate::app) hover_reveal: bool,
+    /// 悬停滑出那一份的过渡。
+    pub(in crate::app) hover_motion: Option<SidebarMotion>,
+    /// 鼠标移出侧栏后到点收回的时刻；鼠标回到侧栏时清空。
+    pub(in crate::app) hover_release_at: Option<Instant>,
+    /// 测试底座里关掉自动隐藏：现有用例都按「打开目录侧栏常驻」写的，测的是文件树、搜索、Git
+    /// 这些功能本身。配置不改，设置页的测试按全部取默认值检查。
+    #[cfg(test)]
+    pub(in crate::app) hover_reveal_off: bool,
 }
 
 impl Default for Sidebar {
@@ -62,6 +72,11 @@ impl Default for Sidebar {
             motion: None,
             view: SidebarView::Files,
             view_slide: None,
+            hover_reveal: false,
+            hover_motion: None,
+            hover_release_at: None,
+            #[cfg(test)]
+            hover_reveal_off: false,
         }
     }
 }

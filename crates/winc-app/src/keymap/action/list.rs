@@ -231,6 +231,7 @@ pub const ACTIONS: &[Action] = {
         PreviewSelected,
         FindInFolder,
         ToggleSidebar,
+        ToggleSidebarAutoHide,
         FocusSidebar,
         ShowFiles,
         ShowOutline,

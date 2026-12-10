@@ -131,6 +131,7 @@ impl Layout {
         height: f32,
         panel_width: f32,
         shown: f32,
+        overlay: f32,
         search_rows: (f32, f32),
         picker_rows: usize,
         gutter_width: f32,
@@ -149,7 +150,10 @@ impl Layout {
             .min((width - 320.0).max(min_w))
             .round();
         let visible_w = (full_w * shown.clamp(0.0, 1.0)).round();
-        let side_x = visible_w - full_w;
+        // 悬停滑出只把侧栏从左侧滑进来：编辑区仍从 `visible_w` 起算，正文不会跟着重排。
+        // 侧栏贴紧窗口左边缘，滑出最多到 0，不会被推到编辑区里面去。
+        let overlay_w = (full_w * overlay.clamp(0.0, 1.0)).round();
+        let side_x = (visible_w - full_w + overlay_w).min(0.0);
         // 侧栏占据的一列宽 `full_w`：左侧和上方留出 `ISLAND_MARGIN`，右侧留出卡片间距的一半，
         // 其余是侧栏卡片。
         let m = ISLAND_MARGIN;
@@ -166,10 +170,14 @@ impl Layout {
             sidebar.w,
             (body_h - sidebar_header.bottom()).max(0.0),
         );
-        // 侧栏动画进行中（`shown` 小于 1）不显示分隔条，因此不能拖动；显示时宽 6 像素
-        // （`ISLAND_GAP`）。
-        let splitter_w = if shown >= 1.0 { 6.0 } else { 0.0 };
-        let splitter = Rect::new(visible_w - 3.0, 0.0, splitter_w, body_h);
+        // 侧栏动画进行中（`shown` 小于 1）不显示分隔条，因此不能拖动；悬停滑出到位后可以拖。
+        // 显示时宽 6 像素（`ISLAND_GAP`）。
+        let splitter_w = if shown >= 1.0 || overlay >= 1.0 {
+            6.0
+        } else {
+            0.0
+        };
+        let splitter = Rect::new(side_x + full_w - 3.0, 0.0, splitter_w, body_h);
 
         // 编辑区卡片从侧栏卡片右侧的间距之后开始；侧栏隐藏时与窗口左边缘相隔 `ISLAND_MARGIN`。
         let main_x = (visible_w + ISLAND_GAP / 2.0).max(m);
