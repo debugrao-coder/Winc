@@ -24,6 +24,9 @@ impl Action {
             | RecentNotices
             | KeyboardShortcuts
             | RecordKeys
+            | NewPlugin
+            | EditSnippets
+            | EditProjectSnippets
             | InstallShellCommand
             | UninstallShellCommand => Group::General,
             NewFile
@@ -173,6 +176,7 @@ impl Action {
             | DetectIndentation
             | ChangeEndOfLine
             | ChangeLanguageMode
+            | InsertSnippet
             | Fold
             | Unfold
             | ToggleFold
@@ -438,6 +442,10 @@ impl Action {
             Action::RemoteConnect | Action::RemoteDisconnect | Action::RemoteForwardPort => {
                 Some(Module::Remote)
             }
+            Action::InsertSnippet
+            | Action::NewPlugin
+            | Action::EditSnippets
+            | Action::EditProjectSnippets => Some(Module::Plugins),
             Action::GoToImplementation
             | Action::LspStart
             | Action::LspStop
