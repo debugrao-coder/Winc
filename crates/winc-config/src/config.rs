@@ -216,7 +216,7 @@ pub struct Config {
     pub language: Option<LocaleChoice>,
     /// Markdown 预览是否联网加载网址的图片（README 里的徽章、截图），默认为是。
     pub markdown_remote_images: Option<bool>,
-    /// Markdown 预览正文的最大宽度，默认为 [`TextWidth::Standard`]。
+    /// Markdown 预览正文的最大宽度，默认为 [`TextWidth::Full`]。
     pub markdown_text_width: Option<TextWidth>,
     /// Markdown 预览中比正文宽的表格是否限制在正文宽度以内，默认为否：占用两侧留白。为是时
     /// 单元格在正文宽度内折行，仍放不下的列在表格内横向滚动。

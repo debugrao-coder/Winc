@@ -22,6 +22,15 @@ fn auto_save_reads_its_values_and_the_old_switch() {
     assert!(!problems.is_empty());
 }
 
+/// `ui.sidebarHoverReveal` 读入开关值，写回时仍在原来的位置。
+#[test]
+fn sidebar_hover_reveal_is_read_and_written_back() {
+    let (config, problems) = Config::parse(r#"{"ui":{"sidebarHoverReveal":false}}"#);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(config.ui_sidebar_hover_reveal, Some(false));
+    assert_eq!(Config::parse(&config.to_json()).0, config);
+}
+
 #[test]
 fn bad_values_are_reported_and_ignored() {
     let (config, problems) = Config::parse(
