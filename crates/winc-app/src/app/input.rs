@@ -43,6 +43,9 @@ pub(crate) struct Pointer {
     /// 在按下时就关闭或最小化窗口，松开事件会落到下层窗口：下层窗口的标题栏按钮如果正好在
     /// 这个位置（这类按钮通常在松开时触发），就会被误触发。
     pub(in crate::app) control_pressed: Option<WindowControl>,
+    /// 左键按在一个按钮上时按下的位置；按钮的操作留到松开时执行，松开时鼠标仍在同一个按钮上
+    /// 才执行，按住后移出按钮再松开则取消。
+    pub(in crate::app) deferred_press: Option<(f32, f32)>,
     /// 按下左键时指针所在的插件行按钮。
     pub(crate) settings_plugin_pressed: Option<SettingsPart>,
     /// 当前的鼠标指针形状。
@@ -87,6 +90,10 @@ pub(crate) struct Overlays {
     pub menu_button: Option<MenuButton>,
     /// 悬停提示的计时状态。
     pub tooltip: animation::Tooltip,
+    /// 颜色装饰器的交互式取色器浮窗；未打开时为 `None`。
+    pub(crate) color_picker: Option<super::editor::color_picker::ColorPicker>,
+    /// 本帧编辑区绘制的所有颜色色块命中矩形，供点击与悬停检测。
+    pub(crate) swatch_hits: std::cell::RefCell<Vec<super::editor::color_picker::SwatchHit>>,
 }
 
 impl Overlays {

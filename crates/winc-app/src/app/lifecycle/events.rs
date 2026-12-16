@@ -3,8 +3,8 @@
 use winc_config::WindowFrame;
 
 use super::placement::{
-    DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH, place, place_default, screens,
-    window_position,
+    DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH, place, place_default, place_settings,
+    screens, window_position,
 };
 use super::*;
 
@@ -27,42 +27,69 @@ impl ApplicationHandler<UserEvent> for App {
         let scale = screen.map_or(1.0, |screen| screen.scale_factor() as f32);
         self.request_wallpaper(((expected.0 as f32, expected.1 as f32), scale));
 
-        let title = self
-            .editor
-            .workspace
-            .as_ref()
-            .map_or(crate::layout::PRODUCT_NAME, |w| w.name.as_str());
-        let saved = self.saved_window_frame();
-        // 从已有窗口打开的新窗口使用记录的大小（没有记录时使用默认大小），位置相对来源窗口向
-        // 右下方偏移。偏移后的位置与记录的位置都按当前显示器校验，不在任何显示器上时由系统决定。
-        let cascade = self.opening.cascade.take().map(|(at, scale)| WindowFrame {
-            position: Some(at),
-            scale,
-            maximized: false,
-            ..saved.unwrap_or(WindowFrame {
-                position: None,
-                width: DEFAULT_WIDTH,
-                height: DEFAULT_HEIGHT,
+        let (title, saved, frame, width, height, min_w, min_h) = if self.is_settings_window() {
+            let zoom = self.zoom();
+            let (min_w, min_h) = super::appearance::settings_window_min(zoom);
+            let default = (
+                (f64::from(crate::theme::SETTINGS_W) * f64::from(zoom)).round(),
+                (f64::from(crate::theme::SETTINGS_H) * f64::from(zoom)).round(),
+            );
+            let saved = self.saved_window_frame();
+            let parent = self.opening.parent_bounds.take();
+            let screens = screens(event_loop);
+            let (placed_frame, placed) =
+                place_settings(saved, parent, default, (min_w, min_h), &screens);
+            (
+                winc_i18n::t!("settings-title").to_owned(),
+                saved,
+                placed_frame.map(|f| (f, placed.position)),
+                placed.width,
+                placed.height,
+                min_w,
+                min_h,
+            )
+        } else {
+            let title =
+                (self.window_title()).unwrap_or_else(|| crate::layout::PRODUCT_NAME.to_owned());
+            let saved = self.saved_window_frame();
+            // 从已有窗口打开的新窗口使用记录的大小（没有记录时使用默认大小），位置相对来源窗口向
+            // 右下方偏移。偏移后的位置与记录的位置都按当前显示器校验，不在任何显示器上时由系统决定。
+            let cascade = self.opening.cascade.take().map(|(at, scale)| WindowFrame {
+                position: Some(at),
                 scale,
-                maximized: false,
-            })
-        });
-        let frame = cascade.or(saved);
-        let screens = screens(event_loop);
-        let placed = frame.map_or_else(|| place_default(&screens), |f| place(&f, &screens));
-        let (width, height) = (placed.width, placed.height);
+                ..saved.unwrap_or(WindowFrame {
+                    position: None,
+                    width: DEFAULT_WIDTH,
+                    height: DEFAULT_HEIGHT,
+                    scale,
+                    maximized: false,
+                })
+            });
+            let frame = cascade.or(saved);
+            let screens = screens(event_loop);
+            let placed = frame.map_or_else(|| place_default(&screens), |f| place(&f, &screens));
+            (
+                title,
+                saved,
+                frame.map(|f| (f, placed.position)),
+                placed.width,
+                placed.height,
+                MIN_WIDTH,
+                MIN_HEIGHT,
+            )
+        };
         // 建窗口之前能定下的外观；X11、Wayland 上总能定下。
         let theme = forced_theme(&self.theme_choice).or_else(|| self.system_theme());
         let mut attributes = Window::default_attributes()
-            .with_title(title)
+            .with_title(&title)
             .with_inner_size(LogicalSize::new(width, height))
-            .with_min_inner_size(LogicalSize::new(MIN_WIDTH, MIN_HEIGHT))
+            .with_min_inner_size(LogicalSize::new(min_w, min_h))
             .with_theme(theme)
             .with_visible(false);
-        if let Some(frame) = frame {
+        if let Some((frame, position)) = frame {
             // Windows 上窗口在遮蔽之后最大化（见下文 `show_cloaked`）。
             attributes = attributes.with_maximized(frame.maximized && cfg!(not(windows)));
-            if let Some(at) = placed.position {
+            if let Some(at) = position {
                 attributes = attributes.with_position(window_position(at, frame.scale));
             }
         }
@@ -136,7 +163,8 @@ impl ApplicationHandler<UserEvent> for App {
         // 画好，提交后解除遮蔽（见 `App::redraw`）。
         #[cfg(windows)]
         {
-            self.touch.window_input = crate::windows::WindowInput::new(&window);
+            self.touch.window_input =
+                crate::windows::WindowInput::new(&window, self.window.controls);
             // 同时把窗口的圆角偏好设为圆角：标题栏由应用绘制时，系统默认不一定绘制圆角。
             self.window.corners_supported = crate::windows::request_round_corners(&window);
             crate::windows::keep_shadow(
@@ -144,7 +172,7 @@ impl ApplicationHandler<UserEvent> for App {
                 self.window.corners_supported,
                 self.window.controls,
             );
-            let maximized = frame.is_some_and(|frame| frame.maximized);
+            let maximized = frame.is_some_and(|(frame, _)| frame.maximized);
             self.window.cloaked = crate::windows::show_cloaked(&window, maximized);
         }
 
@@ -203,6 +231,15 @@ impl ApplicationHandler<UserEvent> for App {
         let renderer = FrameRenderer::unpooled(renderer);
         self.frame.renderer = Some(renderer);
         self.window.handle = Some(window.clone());
+        // 默认的款式就是可执行文件和应用包自带的图标，窗口上不必再设置。
+        if self.app_icon() != winc_config::AppIcon::default() {
+            self.apply_window_icon();
+        }
+        // 快捷方式上还留着以前选的款式时，换回默认的图标。
+        #[cfg(windows)]
+        if self.app_icon() == winc_config::AppIcon::default() {
+            self.sync_shortcut_icons();
+        }
         self.start_setup_intro();
         self.note_window_frame();
         window.set_ime_allowed(true);
@@ -365,8 +402,13 @@ impl App {
                 if restoring {
                     self.ensure_restored_size();
                 }
-                if let Some(renderer) = &mut self.frame.renderer {
+                let rescaled = self.frame.renderer.as_mut().is_some_and(|renderer| {
+                    let before = renderer.scale();
                     renderer.resize();
+                    renderer.scale() != before
+                });
+                if rescaled {
+                    self.measure_fonts();
                 }
                 self.sync_fullscreen();
                 self.sync_window_corners();
@@ -379,7 +421,11 @@ impl App {
                 // Animation 事务提交。在此同步绘制，新画面在同一事务中提交；只标记待重绘则绘制推迟
                 // 到之后的事件循环，其间显示固定在左上角的上一帧画面。
                 self.request_redraw();
-                self.redraw();
+                // Wayland 上改由随后的 `RedrawRequested` 绘制：它在合成器发出帧回调之后才送达，
+                // 窗口被遮挡时不会在这里等合成器释放缓冲。
+                if !self.waits_for_callback() {
+                    self.redraw();
+                }
             }
             WindowEvent::ThemeChanged(theme) => self.system_theme_changed(theme),
             WindowEvent::Focused(focused) => {
@@ -485,11 +531,7 @@ impl App {
                 ..
             } => self.on_mouse_up(button),
             WindowEvent::MouseWheel { delta, phase, .. } => self.on_wheel_event(delta, phase),
-            WindowEvent::PinchGesture { delta, .. } => {
-                self.diagram_view_pinch(delta as f32);
-                self.pdf_pinch(delta as f32);
-                self.picture_pinch(delta as f32);
-            }
+            WindowEvent::PinchGesture { delta, .. } => self.pinch(delta as f32),
             WindowEvent::HoveredFile(_) => self.hover_file(),
             WindowEvent::HoveredFileCancelled => self.end_file_hover(),
             WindowEvent::DroppedFile(path) => self.drop_file(&path),
@@ -515,13 +557,16 @@ impl App {
     ///
     /// 焦点移走时，文件树里输入名字的一行和终端标签的改名框随之收尾；输入框已不在时，焦点
     /// 回到文件树和终端。日志已不显示时，日志的输入框把焦点交还编辑区。每个事件处理完之后
-    /// 也核对一次，兜住后台任务的完成。
+    /// 也核对一次，兜住后台任务的完成。焦点离开编辑区时，插件命令输出的卡片随之收起。
     pub(in crate::app) fn settle_focus(&mut self) {
         if self.panels.name_input.is_some() && !self.name_input_holds_focus() {
             self.finish_name_input();
         }
         if self.terminal.rename.is_some() && self.focus != Focus::TerminalRename {
             self.finish_terminal_rename(true);
+        }
+        if self.tabs.rename.is_some() && self.focus != Focus::TabRename {
+            self.finish_tab_rename(true);
         }
         let prompt = self.panels.name_input.is_some() || self.bars.goto_input.is_some();
         if self.focus == Focus::Prompt && !prompt {
@@ -533,6 +578,7 @@ impl App {
         if matches!(self.focus, Focus::LogFilter | Focus::LogBranchSearch) && !self.log_active() {
             self.focus = Focus::Editor;
         }
+        self.settle_command_popup();
     }
 
     /// 按下的修饰键变为 `state`：按下新的修饰键时收起悬停卡片，指针在语言提示卡片上或其中有
@@ -552,6 +598,7 @@ impl App {
         if !focused {
             self.cancel_touch();
             self.set_recording(false);
+            self.frame.after_paint = None;
         }
 
         if focused {
@@ -563,6 +610,7 @@ impl App {
             self.refresh_plugin_secrets();
         } else {
             self.cancel_chord();
+            self.dismiss_command_popup();
             // 离开窗口时关掉窗口内画出来的菜单：回来时它已经不对应当前看到的位置。
             self.dismiss_popup();
             self.close_tab_switch();
@@ -608,6 +656,8 @@ impl App {
             }
             UserEvent::Lsp(wake) => self.poll_lsp(Some(wake)),
             UserEvent::LspTask(task) => self.lsp_task(*task),
+            UserEvent::LspInstallChecked(result) => self.lsp_installed(&result),
+            UserEvent::ConfigChecked(id, checked) => self.config_checked(id, checked, false),
             UserEvent::FilesChanged => self.files_changed(),
             UserEvent::GitQuestion => self.poll_git_questions(),
             UserEvent::RemoteQuestion => self.poll_remote_questions(),
@@ -702,7 +752,9 @@ impl App {
             },
             UserEvent::CloseConfirmed(ok) => self.close_confirmed(ok),
             UserEvent::ClearRecent => self.clear_recent(),
-            UserEvent::StateStored(request, state) => self.state_stored(request, *state),
+            UserEvent::StateStored(request, state, lsp_ticket) => {
+                self.state_stored(request, *state, lsp_ticket);
+            }
             UserEvent::LatexRc(approved) => {
                 let (doc, dir, text) = *approved;
                 self.latex_rc_approved(doc, &dir, &text);
@@ -789,7 +841,7 @@ impl App {
                 self.copy_finished(&copying);
                 self.copied_into_tree(copies, failures);
             }
-            UserEvent::Reopen => self.show_window(),
+            UserEvent::Reopen => self.reopen_window(),
             #[cfg(target_os = "macos")]
             UserEvent::OfferMoveToApplications => self.offer_move_to_applications(),
             #[cfg(target_os = "macos")]
@@ -862,6 +914,8 @@ impl App {
             UserEvent::ReopenEncoding(id, encoding) => self.reopen_with_encoding(id, encoding),
             UserEvent::ShowHex(id) => self.show_hex_now(id),
             UserEvent::ImageReady => self.poll_images(),
+            // 帧由定时处理统一接收，暂停期间无需重绘。
+            UserEvent::GifReady => {}
             UserEvent::Terminal => self.poll_terminal(),
         }
     }
@@ -877,6 +931,7 @@ impl App {
             self.open_startup_terminal();
         }
         self.track_navigation();
+        self.enforce_tab_limit();
         self.check_lsp_rename();
         self.discover_tick();
 
@@ -915,10 +970,15 @@ impl App {
         earliest(&mut wake, resize);
         let find = self.terminal_find_wake(now);
         earliest(&mut wake, find);
+        let held = self.terminal_held_input_tick(now);
+        earliest(&mut wake, held);
         let mapping = self.vim_tick(now);
         earliest(&mut wake, mapping);
+        earliest(&mut wake, self.gif_tick(now));
         let pdf_tools = self.pdf_tools_tick(now);
         earliest(&mut wake, pdf_tools);
+        let copied = self.markdown_copied_tick(now);
+        earliest(&mut wake, copied);
         let chord = self.chord_tick(now);
         earliest(&mut wake, chord);
         // 当前标签正在读取且保留上一帧未绘制时，到期仍未读取完成则绘制「正在读取」。
@@ -956,11 +1016,8 @@ impl App {
             }
         }
 
-        let tooltip_at = self
-            .overlays
-            .tooltip
-            .since
-            .map(|since| since + TOOLTIP_DELAY);
+        let delay = self.tooltip_delay();
+        let tooltip_at = self.overlays.tooltip.since.map(|since| since + delay);
 
         if self.pointer.hover.has_tooltip() && !self.overlays.tooltip.shown {
             let show = tooltip_at.is_none_or(|at| now >= at);
@@ -1047,6 +1104,7 @@ impl App {
         earliest(&mut wake, self.changes_tick(now));
 
         earliest(&mut wake, self.git_status_tick(now));
+        earliest(&mut wake, self.git_coalesce_tick(now));
 
         earliest(&mut wake, self.sync_outline(now));
 
@@ -1066,6 +1124,8 @@ impl App {
                 earliest(&mut wake, Some(at));
             }
         }
+
+        earliest(&mut wake, self.unseen_reclaim_tick(now));
 
         earliest(&mut wake, self.scrollbar_tick(now));
 

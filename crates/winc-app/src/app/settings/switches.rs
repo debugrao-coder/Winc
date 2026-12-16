@@ -37,17 +37,22 @@ impl App {
             Setting::Minimap => self.config.minimap == Some(true),
             Setting::UnsavedChanges => self.marks_unsaved_changes(),
             Setting::RenderLineEndings => self.config.render_line_endings == Some(true),
+            Setting::RenderControlCharacters => self.render_control_characters(),
             Setting::ColorDecorators => self.config.color_decorators != Some(false),
             Setting::InlineDiagnostics => self.config.inline_diagnostics == Some(true),
             Setting::HoverAbove => self.config.hover_above == Some(true),
+            Setting::BracketColorization => self.bracket_pair_colorization(),
             Setting::HighlightActiveBracketPair => self.highlight_active_bracket_pair(),
             Setting::CursorBlinking => self.config.cursor_blinking != Some(false),
             Setting::EditorLigatures => self.config.editor_font_ligatures == Some(true),
             Setting::ItalicComments => self.italic_comments(),
+            Setting::WheelZoom => self.config.wheel_zoom != Some(false),
+            Setting::HttpResponseBeside => self.config.http_split_response == Some(true),
             Setting::Outline => self.config.outline != Some(false),
             Setting::LineNumbers => self.line_numbers_shown(),
             Setting::DiffInline => self.config.diff_inline == Some(true),
             Setting::DiffCollapse => self.config.diff_collapse_unchanged != Some(false),
+            Setting::DiffIndentHeuristic => self.config.diff_indent_heuristic != Some(false),
             Setting::StatusBar => self.config.status_bar != Some(false),
             Setting::FullTabNames => self.config.full_tab_names != Some(false),
             Setting::CloseTabOnDoubleClick => self.close_tab_on_double_click(),
@@ -68,6 +73,7 @@ impl App {
             Setting::MarkdownFitTables => self.config.markdown_fit_tables == Some(true),
             Setting::MarkdownLineNumbers => self.config.markdown_line_numbers != Some(false),
             Setting::MarkdownStrictBreaks => self.config.markdown_strict_breaks == Some(true),
+            Setting::MarkdownFrontVertical => self.config.markdown_front_vertical == Some(true),
             Setting::MarkdownOutline => self.config.markdown_outline != Some(false),
             Setting::MarkdownNumberHeadings => self.config.markdown_number_headings == Some(true),
             Setting::MarkdownDrag => self.config.markdown_drag == Some(true),
@@ -91,10 +97,11 @@ impl App {
             Setting::GitCommitHistory => self.config.git_commit_history == Some(true),
             Setting::GitLineCounts => self.config.git_line_counts != Some(false),
             Setting::GitAutoFetch => self.config.git_auto_fetch == Some(true),
+            Setting::GitLogAllBranches => self.config.git_log_all_branches != Some(false),
             Setting::GitGenerateCommitMessage => {
                 self.config.git_generate_commit_message == Some(true)
             }
-            Setting::GitTree => !self.git.commit.flat(),
+            Setting::GitTree => self.git_commit_tree_on(),
             Setting::GitStagingArea => self.config.git_staging_area == Some(true),
             Setting::GitConfirmCommitAll => self.config.git_confirm_commit_all != Some(false),
             Setting::GitCombinedDiff => self.config.git_combined_diff == Some(true),
@@ -116,6 +123,7 @@ impl App {
             Setting::TerminalCursorBlinking => self.terminal_cursor_blinks(),
             Setting::TerminalCopyOnSelect => self.config.terminal_copy_on_select == Some(true),
             Setting::TerminalConfirmClose => self.config.terminal_confirm_close != Some(false),
+            Setting::TerminalRestoreSession => self.config.terminal_restore_session != Some(false),
             Setting::TerminalRestoreOutput => self.config.terminal_restore_output != Some(false),
             Setting::TerminalPrompt => self.config.terminal_prompt != Some(false),
             Setting::TerminalGitEditor => self.config.terminal_git_editor == Some(true),
@@ -133,7 +141,7 @@ impl App {
     /// 切换开关 `setting` 的状态。
     pub(in crate::app) fn settings_toggle(&mut self, setting: Setting) {
         if setting == Setting::StickyScroll {
-            self.caches.sticky_cache = None;
+            self.caches.sticky_cache.clear();
         }
         self.settings_set_switch(setting, !self.switch_on(setting));
     }
@@ -190,19 +198,30 @@ impl App {
             Setting::Minimap => self.config.minimap = Some(on),
             Setting::UnsavedChanges => self.config.mark_unsaved_changes = Some(on),
             Setting::RenderLineEndings => self.config.render_line_endings = Some(on),
+            Setting::RenderControlCharacters => {
+                self.config.render_control_characters = Some(on);
+                self.editor.set_render_controls(on);
+                self.caches.sticky_cache.clear();
+                self.relayout();
+                self.clamp_scroll();
+            }
             Setting::ColorDecorators => self.config.color_decorators = Some(on),
             Setting::InlineDiagnostics => self.config.inline_diagnostics = Some(on),
             Setting::HoverAbove => self.config.hover_above = Some(on),
+            Setting::BracketColorization => self.config.bracket_pair_colorization = Some(on),
             Setting::HighlightActiveBracketPair => {
                 self.config.highlight_active_bracket_pair = Some(on)
             }
             Setting::CursorBlinking => self.config.cursor_blinking = Some(on),
             Setting::EditorLigatures => self.config.editor_font_ligatures = Some(on),
             Setting::ItalicComments => self.config.editor_italic_comments = Some(on),
+            Setting::WheelZoom => self.config.wheel_zoom = Some(on),
+            Setting::HttpResponseBeside => self.config.http_split_response = Some(on),
             Setting::Outline => self.config.outline = Some(on),
             Setting::LineNumbers => self.config.line_numbers = Some(on),
             Setting::DiffInline => self.config.diff_inline = Some(on),
             Setting::DiffCollapse => self.config.diff_collapse_unchanged = Some(on),
+            Setting::DiffIndentHeuristic => self.config.diff_indent_heuristic = Some(on),
             Setting::StatusBar => self.config.status_bar = Some(on),
             Setting::FullTabNames => self.config.full_tab_names = Some(on),
             Setting::CloseTabOnDoubleClick => self.config.close_tab_on_double_click = Some(on),
@@ -228,6 +247,7 @@ impl App {
             Setting::MarkdownFitTables => self.config.markdown_fit_tables = Some(on),
             Setting::MarkdownLineNumbers => self.config.markdown_line_numbers = Some(on),
             Setting::MarkdownStrictBreaks => self.config.markdown_strict_breaks = Some(on),
+            Setting::MarkdownFrontVertical => self.config.markdown_front_vertical = Some(on),
             Setting::MarkdownOutline => self.config.markdown_outline = Some(on),
             Setting::MarkdownNumberHeadings => self.config.markdown_number_headings = Some(on),
             Setting::MarkdownDrag => {
@@ -257,8 +277,7 @@ impl App {
                 }
             }
             Setting::GitTrustAllRepositories => self.config.git_trust_all_repositories = Some(on),
-            Setting::GitTree if on == self.git.commit.flat() => self.toggle_commit_layout(),
-            Setting::GitTree => {}
+            Setting::GitTree => self.config.git_commit_tree = Some(on),
             Setting::GitStagingArea => self.config.git_staging_area = Some(on),
             Setting::GitConfirmCommitAll => self.config.git_confirm_commit_all = Some(on),
             Setting::GitCombinedDiff => self.config.git_combined_diff = Some(on),
@@ -266,6 +285,7 @@ impl App {
             Setting::GitCommitHistory => self.config.git_commit_history = Some(on),
             Setting::GitLineCounts => self.config.git_line_counts = Some(on),
             Setting::GitAutoFetch => self.config.git_auto_fetch = Some(on),
+            Setting::GitLogAllBranches => self.config.git_log_all_branches = Some(on),
             Setting::GitGenerateCommitMessage => self.config.git_generate_commit_message = Some(on),
             Setting::TerminalModule => self.config.terminal_enabled = Some(on),
             Setting::RemoteModule => self.config.remote_enabled = Some(on),
@@ -296,6 +316,7 @@ impl App {
             Setting::TerminalCursorBlinking => self.config.terminal_cursor_blinking = Some(on),
             Setting::TerminalCopyOnSelect => self.config.terminal_copy_on_select = Some(on),
             Setting::TerminalConfirmClose => self.config.terminal_confirm_close = Some(on),
+            Setting::TerminalRestoreSession => self.config.terminal_restore_session = Some(on),
             Setting::TerminalRestoreOutput => self.config.terminal_restore_output = Some(on),
             Setting::TerminalPrompt => self.config.terminal_prompt = Some(on),
             Setting::ExpandLongNames => self.config.ui_expand_long_names = Some(on),
@@ -346,6 +367,12 @@ impl App {
         }
         if setting == Setting::DiffCollapse {
             self.apply_diff_collapse();
+        }
+        if setting == Setting::DiffIndentHeuristic {
+            self.apply_diff_indent_heuristic();
+        }
+        if setting == Setting::GitTree {
+            self.apply_commit_layout();
         }
         if setting == Setting::GitStagingArea {
             self.apply_staging_view();
@@ -405,7 +432,11 @@ impl App {
             }
             self.reload_run_configs();
         }
-        if setting == Setting::TerminalRestoreOutput && !on {
+        if matches!(
+            setting,
+            Setting::TerminalRestoreSession | Setting::TerminalRestoreOutput
+        ) && !on
+        {
             self.stop_terminal_outputs();
         }
         self.save_config();

@@ -47,11 +47,13 @@ pub use discover::{
 };
 pub use git::{PluginGitUrlError, valid_git_url, validate_git_url};
 pub use icons::BUILTIN_ICONS;
-pub use inputs::{Input, InputType, MAX_DEFAULT_CANDIDATES, MAX_INPUTS, matches_extension};
-pub use interface::{Button, ButtonIcon, ButtonLocation, Menu, MenuLocation};
+pub use inputs::{
+    Input, InputType, MAX_DEFAULT_CANDIDATES, MAX_INPUTS, has_extension, matches_extension,
+};
+pub use interface::{Button, ButtonIcon, ButtonLocation, Menu, MenuLocation, MenuPosition};
 pub use languages::{EditorDefaults, PluginLanguage};
 pub use locales::{
-    LocaleTable, LocaleTables, MAX_LOCALE_BYTES, MAX_LOCALE_FILES, locale_reference,
+    LocaleTable, LocaleTables, MAX_LOCALE_BYTES, MAX_LOCALE_FILES, fallback_tags, locale_reference,
     locale_tag_from_file_name, parse_locale_table, parse_locale_tag,
 };
 pub use permissions::{
@@ -150,6 +152,8 @@ pub struct Tool {
     pub language: String,
     /// 工具命令行。
     pub command: String,
+    /// 此服务器进程的环境变量。
+    pub env: Vec<(String, String)>,
     /// 工具可运行的系统。
     pub platforms: Platforms,
     /// 格式化命令条目要求该语言保存时是否先格式化（`formatOnSave`），其他条目为 `None`。
@@ -402,7 +406,7 @@ impl Plugin {
             contributes,
             "languageServers",
             report,
-            tool(ToolKind::Server, keys::TOOL_FIELDS),
+            tool(ToolKind::Server, keys::SERVER_FIELDS),
         );
         let formatters = items(
             contributes,
@@ -557,12 +561,17 @@ pub(crate) fn valid_language_id(id: &str) -> bool {
 /// 读取命令或对话框的标识，含有点号时给出专门的原因。
 fn local_id(item: &Json) -> Result<String, Issue> {
     let id = text_field(item, "id")?;
+    check_local_id(id, "id")
+}
+
+/// 检查 `id` 是有效的命令标识，问题位于 `key`。
+fn check_local_id(id: String, key: &'static str) -> Result<String, Issue> {
     if valid_local_id(&id) {
         Ok(id)
     } else if valid_language_id(&id) {
-        Err(Issue::from(Reason::DottedId(id)).at("id"))
+        Err(Issue::from(Reason::DottedId(id)).at(key))
     } else {
-        Err(Issue::from(Reason::BadId(id)).at("id"))
+        Err(Issue::from(Reason::BadId(id)).at(key))
     }
 }
 
@@ -801,13 +810,16 @@ fn file_types(item: &Json, language: String, notes: &mut Vec<Issue>) -> Result<F
     })
 }
 
-/// 扩展名不含点号与路径分隔符，没有 Windows 文件名中不允许的字符，也不以空格结尾。
+/// 扩展名由一段或多段以点号分隔的部分组成（如 `php`、`blade.php`），每段非空且不含路径分隔符
+/// 和 Windows 文件名中不允许的字符，整体不以空格结尾。
 pub(crate) fn valid_extension(ext: &str) -> bool {
-    !ext.is_empty()
-        && !ext.ends_with(' ')
-        && !ext
-            .chars()
-            .any(|c| c.is_control() || r#"./\:<>"|?*"#.contains(c))
+    !ext.ends_with(' ')
+        && ext.split('.').all(|part| {
+            !part.is_empty()
+                && !part
+                    .chars()
+                    .any(|c| c.is_control() || r#"/\:<>"|?*"#.contains(c))
+        })
 }
 
 /// 检查扩展名列表，问题的位置相对于列表。
@@ -846,6 +858,27 @@ fn tool(
     notes.extend(unknown_keys(item, fields));
     let language = language_field(item, "language")?;
     let mut command = text_field(item, "command")?;
+    let mut env = Vec::new();
+    if kind == ToolKind::Server {
+        if item.get("args").is_some() {
+            let args = strings(item, "args")?;
+            for (i, arg) in args.iter().enumerate() {
+                scope
+                    .tool_references(arg, kind)
+                    .map_err(|issue| issue.index(i).at("args"))?;
+            }
+            command = crate::lsp_command::literal_line(&command, &args);
+        }
+        env = command::environment(item)?;
+        for (key, _) in &env {
+            if changes_program_lookup(key) && !scope.permissions.contains(&Permission::Process) {
+                return Err(Issue::from(Reason::LookupEnv(key.clone()))
+                    .at(key)
+                    .at("env")
+                    .on_key());
+            }
+        }
+    }
     if kind == ToolKind::Formatter {
         command = command.replace("${file:path}", "{file}");
     }
@@ -881,6 +914,7 @@ fn tool(
     when.check_settings(scope.settings)
         .map_err(|issue| issue.at("when"))?;
     Ok(Tool {
+        env,
         language,
         command,
         platforms,

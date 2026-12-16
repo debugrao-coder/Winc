@@ -157,7 +157,7 @@ fn prepare_cloned(
 pub(super) const CLONE_DIR: &str = "repo";
 
 /// 官方插件仓库的地址。
-const OFFICIAL_PLUGINS_URL: &str = "https://github.com/Niox1337/winc-plugins";
+const OFFICIAL_PLUGINS_URL: &str = "https://github.com/DEEIX-AI/winc-plugins";
 
 /// 仓库地址 `url` 是否为官方插件仓库。
 pub(super) fn official_plugins(url: &str) -> bool {
@@ -505,18 +505,6 @@ impl App {
     #[cfg(test)]
     pub(crate) fn use_local_plugin_git_for_test(&mut self, git: Git) {
         self.plugins.get_or_insert_with(Box::default).git.local = Some(git);
-    }
-
-    #[cfg(test)]
-    pub(crate) fn set_plugin_git_progress_for_test(&mut self, percent: u8, cancel: Cancel) {
-        let plugins = self.plugins.get_or_insert_with(Box::default);
-        plugins.git.started += 1;
-        let id = plugins.git.started;
-        plugins.git.progress.store(percent, Ordering::Relaxed);
-        plugins.git.running = Some(PluginGitJob { id, cancel });
-        if let Some(dialog) = &mut self.overlays.form_dialog {
-            dialog.running = Some(id);
-        }
     }
 
     #[cfg(test)]

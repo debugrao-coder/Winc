@@ -502,6 +502,18 @@ fn draw_file_row(
         "",
         name_clip,
     );
+    // 含 Error / Warning 诊断的文件在文件名下方绘制波浪线，不挤占右侧增删行数与 Git 状态列。
+    if !entry.is_dir && change != Change::Deleted {
+        let diag_end = text_x + frame.measure(Font::ui(app.fonts.ui), &name);
+        draw_diag_wave(
+            p,
+            frame,
+            app.file_diagnostics(&entry.path).severity(),
+            (text_x, diag_end),
+            band,
+            name_clip,
+        );
+    }
     // 放不下的名字和文件树一样在截断处淡出，不在半个字处直接切断；收回途中名字还连着侧栏
     // 外面那一段，到最后才淡出。
     let content = parts_width(app, frame, &parts, false);
@@ -515,7 +527,7 @@ fn draw_file_row(
             solid = crate::view::workspace::panel::over(solid, color);
         }
         let edge = Rect::new(name_end - reach, y, reach, COMMIT_ROW);
-        frame.within(name_clip, |frame| fade(frame, edge, solid, false));
+        frame.within(name_clip, |frame| fade(app, frame, edge, solid, false));
     }
     if let Some(spill) = spill {
         // 显示全名的这一行覆盖列表右边的滚动条（见 `draw_commit_overflow`）：行底色右边到

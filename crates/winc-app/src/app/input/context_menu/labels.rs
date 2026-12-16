@@ -47,6 +47,14 @@ impl App {
                 MenuLabel::plain(label.unwrap_or(""))
             }
             MenuCommand::OpenRecent(i) | MenuCommand::RemoveRecentFolder(i) => self.recent_label(i),
+            MenuCommand::OutlineItem(i) => match self.panels.outline.items.get(i) {
+                Some(symbol) => {
+                    let indent = "  ".repeat(symbol.depth);
+                    MenuLabel::plain(&format!("{indent}{}", symbol.name))
+                }
+                None => MenuLabel::plain(""),
+            },
+            MenuCommand::OutlineEmpty => MenuLabel::plain(self.outline_empty_message()),
             // 块把手菜单里的各项：标题随操作而定。
             MenuCommand::MarkdownBlock(op) => MenuLabel::plain(op.label()),
             MenuCommand::GroupFolder(i, j) => self.group_folder_label(i, j),
@@ -114,6 +122,40 @@ impl App {
                 };
                 MenuLabel {
                     title: title.to_owned(),
+                    subtitle: None,
+                    tooltip: None,
+                }
+            }
+            MenuCommand::PickSearchHistory(i) => {
+                let title = self
+                    .state
+                    .search_history
+                    .get(i)
+                    .map(|q| {
+                        let single: String =
+                            q.chars().map(|c| if c == '\n' { '↵' } else { c }).collect();
+                        if single.chars().count() > 48 {
+                            format!("{}…", single.chars().take(48).collect::<String>())
+                        } else {
+                            single
+                        }
+                    })
+                    .unwrap_or_default();
+                MenuLabel {
+                    title,
+                    subtitle: None,
+                    tooltip: None,
+                }
+            }
+            MenuCommand::OpenRecentFile(i) => {
+                let title = self
+                    .state
+                    .recent_files
+                    .get(i)
+                    .map(|p| winc_editor::segment_name(p).into_owned())
+                    .unwrap_or_default();
+                MenuLabel {
+                    title,
                     subtitle: None,
                     tooltip: None,
                 }
@@ -229,7 +271,8 @@ impl App {
             MenuCommand::FormRemote(i) => {
                 MenuLabel::plain(self.git.remotes.get(i).map_or("", String::as_str))
             }
-            MenuCommand::LogAuthor(1..)
+            MenuCommand::LogRepo(_)
+            | MenuCommand::LogAuthor(1..)
             | MenuCommand::LogSince(1..)
             | MenuCommand::LogPath(1..) => MenuLabel::plain(&self.log_filter_label(command)),
             MenuCommand::GitBranch(..)
@@ -239,7 +282,17 @@ impl App {
             | MenuCommand::GitPullRebase
             | MenuCommand::GitPullMerge
             | MenuCommand::GitContinue
-            | MenuCommand::GitAbort => self.git_label(command),
+            | MenuCommand::GitAbort => {
+                // 文件树和提交视图多仓库标题行上的同步菜单可能作用于子仓，不套用当前主仓的分支副标题。
+                if matches!(
+                    self.overlays.context_menu.as_ref().map(|m| &m.target),
+                    Some(MenuTarget::Tree(_) | MenuTarget::Repository(_))
+                ) {
+                    MenuLabel::plain(command.label())
+                } else {
+                    self.git_label(command)
+                }
+            }
             _ => MenuLabel::plain(command.label()),
         }
     }
@@ -250,6 +303,11 @@ impl App {
         let Some(ContextMenu { target, .. }) = &self.overlays.context_menu else {
             return MenuLabel::plain(command.label());
         };
+        // 多选的提交一起拣选：标题同单个提交的拣选。
+        if command == MenuCommand::LogCherryPick && matches!(target, MenuTarget::LogCommits(_)) {
+            let branch = self.current_branch_label();
+            return MenuLabel::plain(&t!("menu-log-cherry-pick-onto", branch = branch));
+        }
         let (oid, in_log) = match target {
             MenuTarget::LogCommit(oid) => (oid, true),
             MenuTarget::HistoryCommit(oid) => (oid, false),
@@ -311,6 +369,10 @@ impl App {
                     None => command.label().to_owned(),
                 }
             }
+            MenuCommand::GitBranch(BranchOp::ToggleFavorite, i) => match self.git.branches.get(i) {
+                Some(b) if self.is_favorite_branch(b) => t!("git-branch-unfavorite").to_owned(),
+                _ => t!("git-branch-favorite").to_owned(),
+            },
             MenuCommand::GitContinue | MenuCommand::GitAbort => {
                 use winc_editor::git::Operation;
                 let operation = self.git.status.as_ref().and_then(|s| s.operation);

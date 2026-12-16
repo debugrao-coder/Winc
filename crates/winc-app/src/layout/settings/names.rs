@@ -13,6 +13,7 @@ impl Setting {
             S::Theme => "theme",
             S::LightTheme => "lightTheme",
             S::DarkTheme => "darkTheme",
+            S::AppIcon => "appIcon",
             S::Language => "language",
             S::EditorFont => "editor.font",
             S::EditorSize => "editor.size",
@@ -20,7 +21,10 @@ impl Setting {
             S::EditorFontWeight => "editor.fontWeight",
             S::EditorLigatures => "editor.fontLigatures",
             S::ItalicComments => "editor.italicComments",
+            S::WheelZoom => "editor.wheelZoom",
+            S::HttpResponseBeside => "editor.httpResponseBeside",
             S::TabWidth => "editor.tabWidth",
+            S::MaxTabs => "editor.maxTabs",
             S::AutoSave => "editor.autoSave",
             S::HotExit => "editor.hotExit",
             S::CloseWithoutSaving => "editor.closeWithoutSaving",
@@ -29,6 +33,8 @@ impl Setting {
             S::CloseWhenEmpty => "editor.closeWhenEmpty",
             S::RestoreFolder => "editor.restoreFolder",
             S::StartupView => "editor.startupView",
+            S::CopyPathSeparator => "tree.copyPathSeparator",
+            S::CopyRelativePathSeparator => "tree.copyRelativePathSeparator",
             S::RecordRecentFolders => "editor.recordRecentFolders",
             S::RecordRecentFiles => "editor.recordRecentFiles",
             S::DefaultLanguage => "editor.defaultLanguage",
@@ -41,11 +47,13 @@ impl Setting {
             S::SmoothCaret => "editor.smoothCaretMovement",
             S::WordWrap => "editor.wordWrap",
             S::EditorRulers => "editor.rulers",
+            S::WordSeparators => "editor.wordSeparators",
             S::AlignColumns => "editor.alignColumns",
             S::WholeLines => "editor.wholeLines",
             S::Minimap => "editor.minimap",
             S::UnsavedChanges => "editor.markUnsavedChanges",
             S::RenderLineEndings => "editor.renderLineEndings",
+            S::RenderControlCharacters => "editor.renderControlCharacters",
             S::ColorDecorators => "editor.colorDecorators",
             S::InlineDiagnostics => "editor.inlineDiagnostics",
             S::HoverAbove => "editor.hoverAbove",
@@ -54,7 +62,9 @@ impl Setting {
             S::LineNumbers => "editor.lineNumbers",
             S::DiffInline => "editor.diffInline",
             S::DiffCollapse => "editor.diffCollapseUnchanged",
+            S::DiffIndentHeuristic => "editor.diffIndentHeuristic",
             S::RenderWhitespace => "editor.renderWhitespace",
+            S::BracketColorization => "editor.bracketPairColorization",
             S::BracketGuides => "editor.bracketPairGuides",
             S::BracketGuidesHorizontal => "editor.bracketPairGuidesHorizontal",
             S::HighlightActiveBracketPair => "editor.highlightActiveBracketPair",
@@ -99,6 +109,7 @@ impl Setting {
             S::MarkdownSize => "markdown.size",
             S::MarkdownLineNumbers => "markdown.lineNumbers",
             S::MarkdownStrictBreaks => "markdown.strictLineBreaks",
+            S::MarkdownFrontVertical => "markdown.frontVertical",
             S::MarkdownOutline => "markdown.outline",
             S::MarkdownNumberHeadings => "markdown.numberHeadings",
             S::MarkdownDrag => "markdown.drag",
@@ -117,6 +128,7 @@ impl Setting {
             S::FormatOnSave => "format.onSave",
             S::LspAutoStart => "lsp.autoStart",
             S::LspInlayHints => "lsp.inlayHints",
+            S::LspInitializeTimeout => "lsp.initializeTimeout",
             S::FixOnSave => "format.fixOnSave",
             S::SkipOnSave => "format.onSaveExclude",
             S::TerminalShell => "terminal.shell",
@@ -127,10 +139,12 @@ impl Setting {
             S::TerminalSize => "terminal.size",
             S::TerminalFontWeight => "terminal.fontWeight",
             S::TerminalCursorStyle => "terminal.cursorStyle",
+            S::TerminalTheme => "terminal.theme",
             S::TerminalCursorBlinking => "terminal.cursorBlinking",
             S::TerminalCopyOnSelect => "terminal.copyOnSelect",
             S::TerminalRightClick => "terminal.rightClick",
             S::TerminalConfirmClose => "terminal.confirmClose",
+            S::TerminalRestoreSession => "terminal.restoreSession",
             S::TerminalRestoreOutput => "terminal.restoreOutput",
             S::TerminalPrompt => "terminal.prompt",
             S::TerminalGitEditor => "terminal.gitEditor",
@@ -142,10 +156,13 @@ impl Setting {
             S::GitConfirmPush => "git.confirmPush",
             S::GitRememberCredentials => "git.rememberCredentials",
             S::GitTrustAllRepositories => "git.trustAllRepositories",
+            S::GitTrustedRepo(_) | S::GitClearTrustedRepos => return None,
             S::GitInlineBlame => "git.inlineBlame",
             S::GitCommitHistory => "git.commitHistory",
             S::GitLineCounts => "git.lineCounts",
             S::GitAutoFetch => "git.autoFetch",
+            S::GitLogAllBranches => "git.logAllBranches",
+            S::GitTree => "git.commitTree",
             S::GitStagingArea => "git.stagingArea",
             S::GitConfirmCommitAll => "git.confirmCommitAll",
             S::PluginsModule => "plugins.enabled",
@@ -169,10 +186,15 @@ impl Setting {
             S::LspModule => "lsp.enabled",
             S::RemoteRememberPasswords => "remote.rememberPasswords",
             S::RemoteGitIdentity => "remote.gitIdentity",
-            // 各台主机的设置合在 `remote.hosts` 一项中，按主机逐项改写。
-            S::HostShell | S::HostServerDir | S::HostEnv(_) | S::AddHostEnv => return None,
-            S::GitTree
-            | S::FormatCommand(_)
+            S::RemoteServerDir => "remote.serverDir",
+            // 全局和各台主机的环境变量与主机设置按项改写。
+            S::RemoteEnv(_)
+            | S::AddRemoteEnv
+            | S::HostShell
+            | S::HostServerDir
+            | S::HostEnv(_)
+            | S::AddHostEnv => return None,
+            S::FormatCommand(_)
             | S::FixCommand(_)
             | S::AddLanguage
             | S::AddLspLanguage
@@ -182,7 +204,9 @@ impl Setting {
             // 各键的归属合在 `vim.handleKeys` 一项中，逐键改写和恢复默认。
             S::VimKey(_) => return None,
             S::AddFixLanguage | S::Version | S::Updates | S::ReleaseNotes => return None,
-            S::Website | S::Repository | S::Community | S::Sponsor | S::License => return None,
+            S::Website | S::Repository | S::Community | S::Discord | S::Sponsor | S::License => {
+                return None;
+            }
             S::KeySearch => return None,
             S::Keymap
             | S::KeyMatches
@@ -193,7 +217,11 @@ impl Setting {
             | S::ReplaceTheme
             | S::CancelTheme => return None,
             S::ExplorerMenu | S::FileAssociations => return None,
-            S::ExportSettings | S::ImportSettings | S::InstallPlugin | S::PluginSearch => {
+            S::OpenConfig
+            | S::ExportSettings
+            | S::ImportSettings
+            | S::InstallPlugin
+            | S::PluginSearch => {
                 return None;
             }
             S::PluginActions(_) | S::PluginHeader(_) | S::PluginBreadcrumb | S::PluginReset(..) => {
@@ -210,9 +238,7 @@ impl Setting {
             S::PluginForgetInputs(_) | S::PluginUpdateAll => return None,
             S::PluginKeysNote(_) | S::PluginKey(..) | S::PluginStarter(_) => return None,
             S::Plugin(_) | S::PluginsEmpty | S::CommunityLoad | S::CommunityRefresh => return None,
-            S::CommunityNotice | S::CommunityStatus | S::CommunityRetry | S::CommunityPlugin(_) => {
-                return None;
-            }
+            S::CommunityStatus | S::CommunityRetry | S::CommunityPlugin(_) => return None,
             // 令牌保存在系统凭据存储中，不写入配置文件。
             S::GithubToken => return None,
             // 提示词保存在单独的文件中。
@@ -227,6 +253,7 @@ impl Setting {
             Setting::Language => t!("settings-language"),
             Setting::LightTheme => t!("settings-light-theme"),
             Setting::DarkTheme => t!("settings-dark-theme"),
+            Setting::AppIcon => t!("settings-app-icon"),
             Setting::UiFont => t!("settings-ui-font"),
             Setting::UiSize => t!("settings-ui-size"),
             Setting::FontWeight => t!("settings-font-weight"),
@@ -238,7 +265,10 @@ impl Setting {
             Setting::EditorFontWeight => t!("settings-editor-font-weight"),
             Setting::EditorLigatures => t!("settings-editor-ligatures"),
             Setting::ItalicComments => t!("settings-italic-comments"),
+            Setting::WheelZoom => t!("settings-wheel-zoom"),
+            Setting::HttpResponseBeside => t!("settings-http-response-beside"),
             Setting::TabWidth => t!("settings-tab-width"),
+            Setting::MaxTabs => t!("settings-max-tabs"),
             Setting::AutoSave => t!("settings-auto-save"),
             Setting::HotExit => t!("settings-hot-exit"),
             Setting::CloseWithoutSaving => t!("settings-close-without-saving"),
@@ -247,6 +277,8 @@ impl Setting {
             Setting::CloseWhenEmpty => t!("settings-close-when-empty"),
             Setting::RestoreFolder => t!("settings-restore-folder"),
             Setting::StartupView => t!("settings-startup-view"),
+            Setting::CopyPathSeparator => t!("settings-copy-path-separator"),
+            Setting::CopyRelativePathSeparator => t!("settings-copy-relative-path-separator"),
             Setting::RecordRecentFolders => t!("settings-record-recent-folders"),
             Setting::RecordRecentFiles => t!("settings-record-recent-files"),
             Setting::DefaultLanguage => t!("settings-default-language"),
@@ -257,6 +289,7 @@ impl Setting {
             Setting::FindInFiles => t!("settings-find-in-files"),
             Setting::StickyScroll => t!("settings-sticky-scroll"),
             Setting::CursorStyle | Setting::TerminalCursorStyle => t!("settings-cursor-style"),
+            Setting::TerminalTheme => t!("settings-terminal-theme"),
             Setting::CursorBlinking => t!("settings-cursor-blinking"),
             Setting::SmoothCaret => t!("settings-smooth-caret"),
             Setting::VimMode => t!("settings-vim-mode"),
@@ -270,17 +303,21 @@ impl Setting {
             Setting::Minimap => t!("settings-minimap"),
             Setting::UnsavedChanges => t!("settings-unsaved-changes"),
             Setting::RenderLineEndings => t!("settings-render-line-endings"),
+            Setting::RenderControlCharacters => t!("settings-render-control-characters"),
             Setting::ColorDecorators => t!("settings-color-decorators"),
             Setting::InlineDiagnostics => t!("settings-inline-diagnostics"),
             Setting::HoverAbove => t!("settings-hover-above"),
             Setting::LineNumbers => t!("settings-line-numbers"),
             Setting::DiffInline => t!("settings-diff-inline"),
             Setting::DiffCollapse => t!("settings-diff-collapse"),
+            Setting::DiffIndentHeuristic => t!("settings-diff-indent-heuristic"),
             Setting::RenderWhitespace => t!("settings-render-whitespace"),
+            Setting::BracketColorization => t!("settings-bracket-colorization"),
             Setting::BracketGuides => t!("settings-bracket-guides"),
             Setting::BracketGuidesHorizontal => t!("settings-bracket-guides-horizontal"),
             Setting::HighlightActiveBracketPair => t!("settings-highlight-active-bracket-pair"),
             Setting::EditorRulers => t!("settings-editor-rulers"),
+            Setting::WordSeparators => t!("settings-editor-word-separators"),
             Setting::StatusBar => t!("settings-status-bar"),
             Setting::FullTabNames => t!("settings-full-tab-names"),
             Setting::CloseTabOnDoubleClick => t!("settings-close-tab-on-double-click"),
@@ -312,6 +349,7 @@ impl Setting {
             Setting::MarkdownSize => t!("settings-markdown-size"),
             Setting::MarkdownLineNumbers => t!("settings-markdown-line-numbers"),
             Setting::MarkdownStrictBreaks => t!("settings-markdown-strict-breaks"),
+            Setting::MarkdownFrontVertical => t!("settings-markdown-front-vertical"),
             Setting::MarkdownOutline => t!("settings-markdown-outline"),
             Setting::MarkdownNumberHeadings => t!("settings-markdown-number-headings"),
             Setting::MarkdownDrag => t!("settings-markdown-drag"),
@@ -326,6 +364,7 @@ impl Setting {
             Setting::Website => t!("settings-website"),
             Setting::Repository => "GitHub",
             Setting::Community => "Telegram",
+            Setting::Discord => "Discord",
             Setting::Sponsor => t!("settings-sponsor"),
             Setting::License => t!("settings-license"),
             Setting::Updates => t!("settings-updates"),
@@ -337,6 +376,7 @@ impl Setting {
             Setting::SkipOnSave => t!("settings-skip-on-save"),
             Setting::LspAutoStart => t!("settings-lsp-auto-start"),
             Setting::LspInlayHints => t!("settings-lsp-inlay-hints"),
+            Setting::LspInitializeTimeout => t!("settings-lsp-initialize-timeout"),
             Setting::FormatCommand(id) | Setting::FixCommand(id) | Setting::LspCommand(id, _) => {
                 winc_syntax::find(id).map_or(id, |l| l.name)
             }
@@ -363,6 +403,7 @@ impl Setting {
             Setting::TerminalCopyOnSelect => t!("settings-terminal-copy-on-select"),
             Setting::TerminalRightClick => t!("settings-terminal-right-click"),
             Setting::TerminalConfirmClose => t!("settings-terminal-confirm-close"),
+            Setting::TerminalRestoreSession => t!("settings-terminal-restore-session"),
             Setting::TerminalRestoreOutput => t!("settings-terminal-restore-output"),
             Setting::TerminalPrompt => t!("settings-terminal-prompt"),
             Setting::TerminalGitEditor => t!("settings-terminal-git-editor"),
@@ -374,11 +415,14 @@ impl Setting {
             Setting::GitConfirmPush => t!("settings-git-confirm-push"),
             Setting::GitRememberCredentials => t!("settings-git-remember-credentials"),
             Setting::GitTrustAllRepositories => t!("settings-git-trust-all"),
+            Setting::GitTrustedRepo(_) => "",
+            Setting::GitClearTrustedRepos => t!("settings-git-trust-clear"),
             Setting::Proxy => t!("settings-proxy"),
             Setting::GitInlineBlame => t!("settings-git-inline-blame"),
             Setting::GitCommitHistory => t!("settings-git-commit-history"),
             Setting::GitLineCounts => t!("settings-git-line-counts"),
             Setting::GitAutoFetch => t!("settings-git-auto-fetch"),
+            Setting::GitLogAllBranches => t!("settings-git-log-all-branches"),
             Setting::GitTree => t!("settings-git-tree"),
             Setting::GitStagingArea => t!("settings-git-staging-area"),
             Setting::GitConfirmCommitAll => t!("settings-git-confirm-commit-all"),
@@ -423,7 +467,7 @@ impl Setting {
             Setting::PluginStarter(starter) => starter.label(),
             Setting::CommunityLoad => t!("settings-plugin-community-load"),
             Setting::CommunityRefresh => t!("settings-plugin-community-refresh"),
-            Setting::CommunityNotice | Setting::CommunityStatus | Setting::CommunityRetry => {
+            Setting::CommunityStatus | Setting::CommunityRetry => {
                 t!("settings-plugin-community-title")
             }
             Setting::CommunityPlugin(_) => t!("settings-plugin-community-title"),
@@ -440,12 +484,16 @@ impl Setting {
             Setting::LspModule => t!("settings-lsp-module"),
             Setting::RemoteRememberPasswords => t!("settings-remote-remember-passwords"),
             Setting::RemoteGitIdentity => t!("settings-remote-git-identity"),
+            Setting::RemoteServerDir => t!("settings-host-server-dir"),
+            Setting::RemoteEnv(name) => name,
+            Setting::AddRemoteEnv => t!("settings-host-env-add"),
             Setting::HostShell => t!("settings-host-shell"),
             Setting::HostServerDir => t!("settings-host-server-dir"),
             Setting::HostEnv(name) => name,
             Setting::AddHostEnv => t!("settings-host-env-add"),
             Setting::ExplorerMenu => t!("settings-explorer-menu"),
             Setting::FileAssociations => t!("settings-file-associations"),
+            Setting::OpenConfig => t!("settings-open-config"),
             Setting::ExportSettings => t!("settings-export"),
             Setting::ImportSettings => t!("settings-import"),
             Setting::KeySearch => t!("settings-key-search"),

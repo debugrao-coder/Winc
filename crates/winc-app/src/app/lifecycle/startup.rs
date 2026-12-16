@@ -45,7 +45,8 @@ impl App {
         };
         let font_system = fonts;
         let fonts = ViewFonts::of(&config);
-        let metrics = crate::app::lifecycle::TextMetrics::of(&font_system, &fonts);
+        let metrics = crate::app::lifecycle::TextMetrics::of(&font_system, &fonts, 1.0);
+        editor.set_advance(metrics.advance);
         let panel_visible = editor.workspace.is_some();
         // 主题以配置为准；配置中没有时参考环境变量 `WINC_THEME`（见 `forced_theme`）。
         let theme_choice = config.theme.unwrap_or(ThemeChoice::Auto);
@@ -59,6 +60,7 @@ impl App {
             run: terminal::run::RunConfigs::default(),
             remote_projects: Default::default(),
             store: crate::app::settings::Store {
+                problems: Vec::new(),
                 saved_config: config.clone(),
                 config_path: None,
                 state_path: None,
@@ -94,6 +96,7 @@ impl App {
                 expand_tab: None,
                 close_pressed: None,
                 control_pressed: None,
+                deferred_press: None,
                 settings_plugin_pressed: None,
                 cursor_icon: CursorIcon::Default,
                 drag_scrolled_at: None,
@@ -111,7 +114,7 @@ impl App {
             diff: Default::default(),
             status: Default::default(),
             caches: crate::app::editor::EditorCaches {
-                sticky_cache: None,
+                sticky_cache: std::collections::HashMap::new(),
                 wraps: Arc::default(),
                 compares: Default::default(),
                 minimap: Default::default(),
@@ -119,7 +122,7 @@ impl App {
                 line_widths: ((winc_editor::DocumentId(0), 0, 0, 0), Default::default()),
                 ruler_cache: None,
                 highlight_pending: false,
-                brace_cache: None,
+                brace_cache: std::collections::HashMap::new(),
             },
             preview: crate::app::preview::PreviewState {
                 picture_cache: None,
@@ -127,6 +130,7 @@ impl App {
                 images: preview::images::ImageJobs::default(),
                 tables: preview::tables::TableJobs::default(),
                 table_layout: Default::default(),
+                table_search: Default::default(),
                 split: preview::images::SplitPreview::default(),
                 markdown: preview::markdown::MarkdownPreview::default(),
                 pdf: preview::pdf::PdfPreview::default(),
@@ -186,6 +190,8 @@ impl App {
                 context_menu: None,
                 menu_button: None,
                 tooltip: Default::default(),
+                color_picker: None,
+                swatch_hits: Default::default(),
             },
             text_content_w: 0.0,
             preview_tab: None,
@@ -259,6 +265,7 @@ impl App {
                 frame_log: crate::frame_log::FrameLog::from_env(),
                 presented: 0,
                 dirty: true,
+                after_paint: None,
             },
             link: crate::app::lifecycle::AppLink {
                 proxy,
@@ -269,6 +276,7 @@ impl App {
             },
             opening: crate::app::lifecycle::Opening {
                 cascade: None,
+                parent_bounds: None,
                 fullscreen: false,
                 terminal: false,
                 #[cfg(all(unix, not(target_os = "macos")))]

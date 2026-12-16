@@ -106,6 +106,12 @@ impl App {
         {
             return;
         }
+        // 只看 Markdown 预览时，开关直接锁定或恢复预览里的编辑。
+        if item == StatusItem::ReadOnly
+            && self.editor.active().is_some_and(|d| d.preview_lockable())
+        {
+            return self.toggle_read_only();
+        }
         let Some(&(rect, _)) = self.hits.status.iter().find(|&&(_, i)| i == item) else {
             return;
         };
@@ -266,7 +272,7 @@ impl App {
                 let damaged = doc.encoding == Encoding::Lossy;
                 self.sync_lsp_documents();
                 if self.editor.active().is_some_and(|d| d.id == id) {
-                    self.caches.sticky_cache = None;
+                    self.caches.sticky_cache.clear();
                     self.relayout();
                     self.clamp_scroll();
                     self.ensure_caret_visible();
@@ -289,6 +295,15 @@ impl App {
 
     /// 将当前文档的保存编码改为 `encoding`，并立即保存。
     pub(super) fn save_with_encoding(&mut self, encoding: Encoding) {
+        if self
+            .editor
+            .active()
+            .and_then(|doc| doc.path.as_deref())
+            .is_some_and(|path| self.is_user_config(path))
+            && !self.check_user_config_encoding(encoding)
+        {
+            return;
+        }
         let Some(doc) = self.editor.active_mut() else {
             return;
         };
@@ -313,6 +328,15 @@ impl App {
         let Some(doc) = self.editor.active_mut() else {
             return;
         };
+        if doc.is_large() {
+            if let Some(reason) = doc.readonly_reason() {
+                self.flash(reason);
+                return;
+            }
+            let (id, size) = (doc.id, doc.indent_size(tab_width));
+            self.convert_large_indentation(id, to_tabs, size);
+            return;
+        }
         match doc.convert_indentation(to_tabs, tab_width) {
             Ok(()) => self.after_whole_file_edit(),
             Err(reason) => self.flash(reason),
@@ -336,6 +360,15 @@ impl App {
         let Some(doc) = self.editor.active_mut() else {
             return;
         };
+        if doc.is_large() {
+            if let Some(reason) = doc.readonly_reason() {
+                self.flash(reason);
+                return;
+            }
+            let id = doc.id;
+            self.convert_large_line_ending(id, eol);
+            return;
+        }
         match doc.change_line_ending(eol) {
             Ok(()) => self.after_whole_file_edit(),
             Err(reason) => self.flash(reason),

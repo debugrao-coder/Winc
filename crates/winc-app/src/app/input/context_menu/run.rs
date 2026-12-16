@@ -63,6 +63,7 @@ impl App {
             }
             MenuTarget::LogCommit(oid) => self.run_log_commit_command(command, &oid, true),
             MenuTarget::LogCommits(oids) => match command {
+                MenuCommand::LogCherryPick => self.cherry_pick_commits(oids),
                 MenuCommand::LogSquashCommits => self.start_squash_commits(oids),
                 MenuCommand::LogCompareCommits => self.compare_log_commits(&oids),
                 _ => {}
@@ -70,6 +71,7 @@ impl App {
             MenuTarget::HistoryCommit(oid) => self.run_log_commit_command(command, &oid, false),
             MenuTarget::LogFile(i, path) => self.run_log_file_command(command, i, path),
             MenuTarget::SearchResult(path, m) => self.run_search_result_command(command, path, m),
+            MenuTarget::SearchDock(index) => self.run_docked_search_command(command, index),
             // 分支、储藏的下标按弹出菜单时的列表解释：菜单打开期间状态刷新后，
             // 最新列表中相同下标的项可能是另一个分支。
             MenuTarget::RebaseAction(row) => self.run_rebase_action_command(row, command),
@@ -93,9 +95,18 @@ impl App {
             MenuTarget::Ports(target, forwards, pending) => {
                 self.run_ports_command(command, &target, (&forwards, &pending));
             }
-            MenuTarget::LogColumns => {
-                if let MenuCommand::LogColumn(column) = command {
-                    self.toggle_log_column(column);
+            MenuTarget::LogColumns => match command {
+                MenuCommand::LogColumn(column) => self.toggle_log_column(column),
+                MenuCommand::LogFirstParent => {
+                    self.change_log_query(|q| q.first_parent = !q.first_parent);
+                }
+                _ => {}
+            },
+            MenuTarget::LogRepo => {
+                if let MenuCommand::LogRepo(i) = command
+                    && let Some(root) = self.git.repositories.get(i).cloned()
+                {
+                    self.git_show_log_for(root);
                 }
             }
             MenuTarget::LogDate => {
@@ -246,6 +257,7 @@ impl App {
                     self.close_picker();
                     self.ask_rename_recent(path);
                 }
+                MenuCommand::PinRecent(pinned) => self.pin_recent(path, pinned),
                 MenuCommand::RemoveRecentEntry => self.remove_recent(path, folder),
                 MenuCommand::Reveal => self.reveal_in_file_manager(&path),
                 MenuCommand::CopyPath => self.copy_path(&path, false),
@@ -370,6 +382,19 @@ impl App {
                     && let Some(&choice) = winc_config::AutoSave::ALL.get(i)
                 {
                     self.set_auto_save(choice);
+                }
+            }
+            MenuTarget::PathSeparator(setting) => {
+                if let MenuCommand::PathSeparator(i) = command
+                    && let Some(&choice) = winc_config::PathSeparator::ALL.get(i)
+                {
+                    if setting == Setting::CopyRelativePathSeparator {
+                        self.config.copy_relative_path_separator = Some(choice);
+                    } else {
+                        self.config.copy_path_separator = Some(choice);
+                    }
+                    self.save_config();
+                    self.request_redraw();
                 }
             }
             MenuTarget::CursorStyle(setting) => {
@@ -541,6 +566,21 @@ impl App {
                     self.request_redraw();
                 }
             }
+            MenuTarget::TerminalTheme => {
+                if let MenuCommand::TerminalTheme(i) = command
+                    && let Some(&choice) = winc_config::ThemeChoice::ALL.get(i)
+                {
+                    self.config.terminal_theme = Some(choice);
+                    self.terminal_theme_changed();
+                    self.save_config();
+                    self.request_redraw();
+                }
+            }
+            MenuTarget::FileOutline => {
+                if let MenuCommand::OutlineItem(i) = command {
+                    self.jump_to_outline(i);
+                }
+            }
             MenuTarget::OptionAsMeta => {
                 if let MenuCommand::OptionAsMeta(i) = command
                     && let Some(&choice) = winc_config::OptionAsMeta::ALL.get(i)
@@ -576,6 +616,7 @@ impl App {
             MenuTarget::Keymap => match command {
                 MenuCommand::KeymapPreset(preset) => self.set_keymap_preset(preset),
                 MenuCommand::ImportKeymap(i) => self.import_keymap(i),
+                MenuCommand::ImportKeymapFile => self.pick(Pick::ImportKeymapFile),
                 MenuCommand::ResetAllShortcuts => self.reset_all_shortcuts(),
                 _ => {}
             },
@@ -698,6 +739,23 @@ impl App {
                 MenuCommand::RunEdit => self.edit_run_configs(),
                 _ => {}
             },
+            MenuTarget::SearchHistory(global) => match command {
+                MenuCommand::PickSearchHistory(i) => self.pick_search_history(global, i),
+                MenuCommand::ClearSearchHistory => self.clear_search_history(),
+                _ => {}
+            },
+            MenuTarget::NewTabContext => match command {
+                MenuCommand::NewUntitled => self.new_file(),
+                MenuCommand::OpenFile => self.pick(crate::app::Pick::Open),
+                MenuCommand::OpenFolder => self.choose_folder_to_open(),
+                MenuCommand::NewEditorTerminal => self.new_editor_terminal(None),
+                MenuCommand::OpenRecentFile(i) => {
+                    if let Some(path) = self.state.recent_files.get(i).cloned() {
+                        self.open_path(&path);
+                    }
+                }
+                _ => {}
+            },
             MenuTarget::NewTab => match command {
                 MenuCommand::NewUntitled => self.new_file(),
                 MenuCommand::NewEditorTerminal => self.new_editor_terminal(None),
@@ -729,10 +787,8 @@ impl App {
     /// 返回文件树的菜单中代表整个仓库的目标：`path` 是仓库根目录的行时是它；`None`（空白处，
     /// 代表打开的目录）时是打开的目录所在的仓库。
     pub(super) fn tree_repository(&self, path: Option<&Path>) -> Option<PathBuf> {
-        match path {
-            Some(path) => self.git_root_at(path),
-            None => self.repo_of(self.editor.root()?).map(|(root, _)| root),
-        }
+        let target = path.or_else(|| self.editor.root())?;
+        self.repo_of(target).map(|(root, _)| root)
     }
 
     /// 执行文件树菜单中的命令 `command`；`path` 为右键点中的项，`None` 表示根目录。
@@ -775,6 +831,15 @@ impl App {
         }
 
         match command {
+            MenuCommand::GitFetch
+            | MenuCommand::GitPull
+            | MenuCommand::GitPullRebase
+            | MenuCommand::GitPullMerge
+            | MenuCommand::GitPush => {
+                if let Some(root) = self.tree_repository(path.as_deref()) {
+                    self.run_repo_sync_command(root, command);
+                }
+            }
             MenuCommand::GitAction(Action::GitShowLog) => {
                 if let Some(root) = self.tree_repository(path.as_deref()) {
                     self.git_show_log_for(root);
@@ -786,9 +851,24 @@ impl App {
                 }
             }
             MenuCommand::GitIgnore(file, kind) => self.git_ignore(&target, file, kind),
+            MenuCommand::CompareWithPrevious => {
+                if let Some(path) = path {
+                    self.git_compare_with_previous(path);
+                }
+            }
             MenuCommand::CompareWithBranch => {
-                // 仓库根目录和空白处比较整个仓库，文件比较单个文件。
-                if let Some(path) = self.tree_repository(path.as_deref()).or(path) {
+                // 文件比较单个文件；目录和空白处比较所属整个仓库。
+                let is_file = path.as_deref().is_some_and(|p| {
+                    (self.editor.workspace.as_ref())
+                        .and_then(|ws| ws.row_of(p).map(|i| ws.rows()[i].kind))
+                        == Some(EntryKind::File)
+                });
+                let compare_target = if is_file {
+                    path
+                } else {
+                    self.tree_repository(path.as_deref()).or(path)
+                };
+                if let Some(path) = compare_target {
                     self.open_compare_branch_picker(path);
                 }
             }
@@ -902,8 +982,9 @@ impl App {
             }
             MenuCommand::CompareWithSaved => self.compare_with_saved(),
             MenuCommand::CompareWithBranch => self.git_compare_active_with_branch(),
+            MenuCommand::CompareWithPrevious => self.git_compare_active_with_previous(),
             MenuCommand::GoToDefinition => self.go_to_definition(),
-            MenuCommand::GoToImplementation => self.go_to_implementation(),
+            MenuCommand::LspNavigate(kind) => self.go_to_lsp_symbol(kind),
             MenuCommand::OpenLink => self.open_caret_link(),
             MenuCommand::FindReferences => self.find_references(),
             MenuCommand::LspCodeActions => self.show_lsp_actions(),
@@ -919,6 +1000,15 @@ impl App {
     /// 执行提交视图中仓库标题行的菜单命令，都作用于该仓库的根目录 `root`。
     fn run_repository_command(&mut self, command: MenuCommand, root: &Path) {
         match command {
+            MenuCommand::GitFetch
+            | MenuCommand::GitPull
+            | MenuCommand::GitPullRebase
+            | MenuCommand::GitPullMerge
+            | MenuCommand::GitPush => self.run_repo_sync_command(root.to_path_buf(), command),
+            MenuCommand::GitAction(Action::GitShowLog) => self.git_show_log_for(root.to_path_buf()),
+            MenuCommand::CompareWithBranch => {
+                self.open_compare_branch_picker(root.to_path_buf());
+            }
             MenuCommand::Reveal => self.reveal_in_file_manager(root),
             MenuCommand::OpenInTerminal => self.open_in_terminal(Some(root)),
             MenuCommand::CopyPath => self.copy_path(root, false),
@@ -966,11 +1056,12 @@ impl App {
                 MenuCommand::CloseOthers => {
                     let ids = docs
                         .iter()
+                        .filter(|d| !d.is_pinned() && !selection.contains(&d.id))
                         .map(|d| d.id)
-                        .filter(|d| !selection.contains(d))
                         .collect();
                     return self.close_tabs(ids);
                 }
+                MenuCommand::PinTab(pinned) => return self.pin_tabs(&selection, pinned),
                 _ => {}
             }
         }
@@ -978,11 +1069,17 @@ impl App {
         match command {
             MenuCommand::Save => self.save_tab(id, false),
             MenuCommand::SaveAs => self.pick(Pick::SaveAs(id)),
+            MenuCommand::Rename => self.open_tab_rename(id),
             MenuCommand::CompareWithActive => self.compare_with_active(id),
             MenuCommand::CompareWithTab(i) => self.compare_with_tab(i, id),
             MenuCommand::FileHistory => {
                 if let Some(path) = path {
                     self.git_file_history(&path);
+                }
+            }
+            MenuCommand::CompareWithPrevious => {
+                if let Some(path) = path {
+                    self.git_compare_with_previous(path);
                 }
             }
             MenuCommand::CompareWithBranch => {
@@ -1023,29 +1120,27 @@ impl App {
                     self.run_script(&path);
                 }
             }
+            MenuCommand::PinTab(pinned) => self.pin_tabs(&[id], pinned),
+            // 批量关闭保留固定的标签。
             MenuCommand::CloseOthers => {
-                let ids = docs.iter().filter(|d| d.id != id).map(|d| d.id).collect();
-                self.close_tabs(ids);
+                let others = docs.iter().filter(|d| d.id != id && !d.is_pinned());
+                self.close_tabs(others.map(|d| d.id).collect());
             }
             MenuCommand::CloseRight => {
-                let ids = docs[last + 1..].iter().map(|d| d.id).collect();
-                self.close_tabs(ids);
+                let right = docs[last + 1..].iter().filter(|d| !d.is_pinned());
+                self.close_tabs(right.map(|d| d.id).collect());
             }
             MenuCommand::CloseLeft => {
-                let ids = docs[..first].iter().map(|d| d.id).collect();
-                self.close_tabs(ids);
+                let left = docs[..first].iter().filter(|d| !d.is_pinned());
+                self.close_tabs(left.map(|d| d.id).collect());
             }
             MenuCommand::CloseSaved => {
-                let ids = docs
-                    .iter()
-                    .filter(|d| !d.is_dirty())
-                    .map(|d| d.id)
-                    .collect();
-                self.close_tabs(ids);
+                let saved = docs.iter().filter(|d| !d.is_dirty() && !d.is_pinned());
+                self.close_tabs(saved.map(|d| d.id).collect());
             }
             MenuCommand::CloseAll => {
-                let ids = docs.iter().map(|d| d.id).collect();
-                self.close_tabs(ids);
+                let all = docs.iter().filter(|d| !d.is_pinned());
+                self.close_tabs(all.map(|d| d.id).collect());
             }
             MenuCommand::CopyPath | MenuCommand::CopyRelativePath => {
                 if let Some(path) = self.document_file_target(id).map(Path::to_owned) {
@@ -1075,6 +1170,24 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// 固定（`pinned` 为真）或取消固定 `ids` 里的标签，它们之间保持原有的先后。
+    fn pin_tabs(&mut self, ids: &[DocumentId], pinned: bool) {
+        let mut indices: Vec<usize> = ids
+            .iter()
+            .filter_map(|&id| self.editor.index_of(id))
+            .collect();
+        indices.sort_unstable();
+        // 取消固定的标签依次排到固定标签之后，倒着处理才不颠倒先后。
+        if !pinned {
+            indices.reverse();
+        }
+        for index in indices {
+            self.editor.pin_tab(index, pinned);
+        }
+        self.relayout();
+        self.request_redraw();
     }
 
     /// 右键点在第 `index` 个标签（文档 `id`）上时，菜单作用的标签范围：它在多选的选区里时是

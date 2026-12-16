@@ -34,7 +34,7 @@ pub use document::encoding::Encoding;
 pub use document::large::LargeText;
 pub use document::lsp::Inlay;
 pub use document::progress::ReadProgress;
-pub use document::swatches::SWATCH_CELLS;
+pub use document::swatches::{ColorFormat, SWATCH_CELLS, format_color};
 pub use document::{
     ByteEdit, COPY_LIMIT, DiskChange, Document, DocumentId, EDIT_LIMIT, LARGE_FILE,
     LanguageDefaults, OpenError, PictureState, PreviewKind, PreviewMode, Reading, TableState,
@@ -43,7 +43,7 @@ pub use document::{
 pub use document::{editorconfig, encoding};
 pub use editing::command::Command;
 pub use editing::cursors::MAX_CURSORS;
-pub use editing::folding::{Fold, FoldCommand, Folds, LineWindow, WrapJob, WrapResult};
+pub use editing::folding::{FinishWrap, Fold, FoldCommand, Folds, LineWindow, WrapJob, WrapResult};
 pub use editing::long_lines::LineSpan;
 pub use editing::modal::ModalPattern;
 pub use editing::search::{
@@ -88,6 +88,10 @@ pub struct Editor {
     all_locked: bool,
     /// CSV、TSV 是否按列对齐显示（见 [`Self::set_align_columns`]）。
     align_columns: bool,
+    /// 是否用标签显示不可见的控制字符（见 [`Self::set_render_controls`]）。
+    render_controls: bool,
+    /// 窗口中当前字体的宽字符步进。
+    advance: winc_core::text::Advance,
     /// 默认的制表符显示宽度（列）。
     ///
     /// 只作用于未设置制表符宽度的文档。文档可经状态栏、`.editorconfig` 或语言的编辑器默认值
@@ -97,6 +101,8 @@ pub struct Editor {
     pub diff_unified: bool,
     /// 新打开的差异是否折叠较长的未更改内容。
     pub diff_collapse: bool,
+    /// 新打开的差异是否按缩进启发式切分纯新增/纯删除（`editor.diffIndentHeuristic`）。
+    pub diff_indent_heuristic: bool,
     /// 未打开文件的书签，键为文件的规范路径。
     ///
     /// 打开文件时移入对应文档，关闭标签时从文档取回。无法打开的文件（占位标签）没有文本，
@@ -122,9 +128,12 @@ impl Default for Editor {
             workspace: None,
             all_locked: false,
             align_columns: true,
+            render_controls: true,
+            advance: winc_core::text::Advance::GRID,
             tab_width: 4,
             diff_unified: false,
             diff_collapse: true,
+            diff_indent_heuristic: true,
             bookmarks: BookmarkMap::new(),
             folds: FoldMap::new(),
             preview_defaults: [PreviewMode::Source; PreviewKind::ALL.len()],
@@ -654,6 +663,8 @@ impl Editor {
         }
         document.set_all_locked(self.all_locked);
         document.set_align_columns(self.align_columns);
+        document.set_render_controls(self.render_controls);
+        document.set_advance(self.advance);
         document.set_language_defaults(self.language_defaults.clone());
         document.claim_view(self.panes.focused);
         let index = self.panes.shown;
@@ -818,10 +829,38 @@ impl Editor {
         }
     }
 
+    /// 更新窗口中现有文档和随后打开的文档的宽字符步进。
+    pub fn set_advance(&mut self, advance: winc_core::text::Advance) {
+        self.advance = advance;
+        for document in &mut self.documents {
+            document.set_advance(advance);
+        }
+    }
+
+    /// 设置是否用标签显示不可见的控制字符，之后打开的文档也一样；默认显示。
+    pub fn set_render_controls(&mut self, on: bool) {
+        self.render_controls = on;
+        for document in &mut self.documents {
+            document.set_render_controls(on);
+        }
+    }
+
     /// 新建一个未命名的空文档并切换到对应标签，返回标签序号（从 0 起）。
     pub fn new_untitled(&mut self) -> usize {
         let id = self.allocate_id();
         let index = self.insert_tab(Document::empty(id));
+        self.active = Some(index);
+        index
+    }
+
+    /// 新建一个带初始内容与标题的可编辑未命名文档并切换到对应标签，返回标签序号（从 0 起）。
+    ///
+    /// 初始内容作为保存基线：未修改时关闭不询问是否保存。
+    pub fn open_untitled_with(&mut self, title: &str, text: &str) -> usize {
+        let id = self.allocate_id();
+        let mut document = Document::output(id, title, text);
+        document.make_untitled();
+        let index = self.insert_tab(document);
         self.active = Some(index);
         index
     }
@@ -900,12 +939,42 @@ impl Editor {
         };
     }
 
+    /// 前台窗格里固定的标签数；它们排在最左边。
+    pub fn pinned_tabs(&self) -> usize {
+        self.tabs().iter().filter(|doc| doc.is_pinned()).count()
+    }
+
+    /// 固定或取消固定前台窗格的第 `index` 个标签：固定的移到固定标签的末尾，取消固定的移到
+    /// 固定标签之后。
+    pub fn pin_tab(&mut self, index: usize, pinned: bool) {
+        let Some(doc) = self.documents[..self.panes.shown].get_mut(index) else {
+            return;
+        };
+        if doc.is_pinned() == pinned {
+            return;
+        }
+        doc.set_pinned(pinned);
+        // 移动到固定标签的末尾（取消固定时是最后一个固定标签之后）。
+        let to = self.pinned_tabs() - usize::from(pinned);
+        self.move_document(index, to);
+    }
+
     /// 把第 `from` 个标签移动到第 `to` 个的位置，活动标签仍然指向同一个文档。
     ///
+    /// 固定的标签只能在固定的标签之间移动，其余的标签排在它们之后；`to` 越过界线时停在界线上。
     /// `from` 或 `to` 越界，或二者相等时不做任何改动。
     pub fn move_document(&mut self, from: usize, to: usize) {
         let shown = self.panes.shown;
-        if from >= shown || to >= shown || from == to {
+        if from >= shown || to >= shown {
+            return;
+        }
+        let pins = self.pinned_tabs();
+        let to = if self.documents[from].is_pinned() {
+            to.min(pins.saturating_sub(1))
+        } else {
+            to.max(pins)
+        };
+        if from == to {
             return;
         }
 
@@ -1175,8 +1244,11 @@ fn replace_document(
         new.keep_blame(old);
     }
     fresh.set_locked(slot.is_locked());
+    fresh.set_pinned(slot.is_pinned());
     fresh.set_all_locked(slot.all_locked());
     fresh.set_align_columns(slot.aligns_columns());
+    fresh.set_render_controls(slot.render_controls());
+    fresh.set_advance(slot.advance());
     fresh.set_language_defaults(slot.language_defaults().cloned());
     fresh.adopt_parked(slot);
     *slot = fresh;

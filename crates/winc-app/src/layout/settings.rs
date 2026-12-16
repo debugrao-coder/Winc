@@ -21,12 +21,13 @@ mod parts;
 mod plugins;
 mod required;
 pub(crate) use plugins::{
-    CommunityPluginRow, CommunityView, PLUGIN_SETTING_INDENT, PROVIDES_GAP, PluginInputsListed,
-    PluginKeyLine, PluginKeysListed, PluginPageRow, PluginRunsListed, PluginShownLine,
-    PluginValueRow, ProvidesLine, ProvidesValue, plugin_check_rect, plugin_detail_lines,
-    plugin_header_menu_rect, plugin_row_menu_rect, plugin_search_rect, provides_layout,
-    shown_lines,
+    CommunityPluginRow, CommunityView, DETAIL_PAD_X, DETAIL_PAD_Y, PLUGIN_SETTING_INDENT,
+    PROVIDES_GAP, PluginInputsListed, PluginKeyLine, PluginKeysListed, PluginPageRow,
+    PluginRunsListed, PluginShownLine, PluginValueRow, ProvidesLine, ProvidesValue,
+    plugin_check_rect, plugin_detail_lines, plugin_header_menu_rect, plugin_row_menu_rect,
+    plugin_search_rect, provides_layout, shown_lines,
 };
+pub use plugins::{InstalledDetailTab, MarketDetailTab, PluginSplit, PluginTab};
 
 pub use about::*;
 pub use choices::*;
@@ -55,6 +56,8 @@ pub enum Setting {
     LightTheme,
     /// 深色外观时用的主题。
     DarkTheme,
+    /// 应用图标的款式（`appIcon`）。
+    AppIcon,
     /// 界面语言。
     #[default]
     Language,
@@ -70,8 +73,14 @@ pub enum Setting {
     EditorLigatures,
     /// 代码注释使用斜体（`editor.italicComments`）。
     ItalicComments,
+    /// 按住 Ctrl（macOS 为 ⌘）滚动滚轮时缩放（`editor.wheelZoom`）。
+    WheelZoom,
+    /// 在请求文件旁边的窗格里显示 HTTP 响应（`editor.httpResponseBeside`）。
+    HttpResponseBeside,
     /// Tab 宽度。
     TabWidth,
+    /// 标签数量上限（`editor.maxTabs`）。
+    MaxTabs,
     /// 自动保存。
     AutoSave,
     /// 热退出：退出时不逐个询问是否保存，下次打开时恢复未保存的修改。
@@ -125,8 +134,12 @@ pub enum Setting {
     WordWrap,
     /// 长行参考线所在的列（`editor.rulers`）。
     EditorRulers,
+    /// 自定义按词移动与双击选词的分词符集合（`editor.wordSeparators`）。
+    WordSeparators,
     /// 在行尾标出换行符（`editor.renderLineEndings`）。
     RenderLineEndings,
+    /// 用标签标出不可见的控制字符（`editor.renderControlCharacters`）。
+    RenderControlCharacters,
     /// 在颜色字面量之前显示色块（`editor.colorDecorators`）。
     ColorDecorators,
     /// 在错误和警告所在行的行尾显示说明并为该行着色（`editor.inlineDiagnostics`）。
@@ -151,8 +164,12 @@ pub enum Setting {
     DiffInline,
     /// 差异中折叠较长的未更改内容。
     DiffCollapse,
+    /// 差异按缩进启发式切分纯新增/纯删除（`editor.diffIndentHeuristic`）。
+    DiffIndentHeuristic,
     /// 何时显示空格和制表符。
     RenderWhitespace,
+    /// 按嵌套层级为括号对着色的彩虹括号（`editor.bracketPairColorization`）。
+    BracketColorization,
     /// 竖向括号对引导线（`editor.bracketPairGuides`）。
     BracketGuides,
     /// 横向括号对引导线（`editor.bracketPairGuidesHorizontal`）。
@@ -187,6 +204,10 @@ pub enum Setting {
     CompactFolders,
     /// 文件树的排序方式（`tree.sortOrder`）。
     TreeSortOrder,
+    /// 复制完整路径的分隔符（`tree.copyPathSeparator`）。
+    CopyPathSeparator,
+    /// 复制相对路径的分隔符（`tree.copyRelativePathSeparator`）。
+    CopyRelativePathSeparator,
     /// 鼠标停在文件树的文件上时显示大小和修改时间（`tree.showDetails`）。
     TreeDetails,
     /// 滚动文件树时将上级目录固定在顶部（`tree.stickyScroll`）。
@@ -217,6 +238,8 @@ pub enum Setting {
     MarkdownLineNumbers,
     /// Markdown 预览中段落里的单个换行按空格连接（`markdown.strictLineBreaks`）。
     MarkdownStrictBreaks,
+    /// Markdown 预览中的 front matter 一键一行排成两列（`markdown.frontVertical`）。
+    MarkdownFrontVertical,
     /// Markdown 预览左侧显示标题目录（`markdown.outline`）。
     MarkdownOutline,
     /// Markdown 预览为标题显示层级编号（`markdown.numberHeadings`）。
@@ -255,6 +278,8 @@ pub enum Setting {
     Repository,
     /// 「关于」页的社区群组（Telegram）链接。
     Community,
+    /// 「关于」页的 Discord 邀请链接。
+    Discord,
     /// 「关于」页的赞助页链接。
     Sponsor,
     /// 「关于」页的开源许可：许可证名称，链接到许可证全文。
@@ -285,6 +310,8 @@ pub enum Setting {
     LspAutoStart,
     /// 显示语言服务器的内联提示。
     LspInlayHints,
+    /// 语言服务器初始化超时（秒）。
+    LspInitializeTimeout,
     /// 某种语言（语言 id）的第几个语言服务器（从 0 起，0 为主服务器）的命令。
     LspCommand(&'static str, usize),
     /// 语言服务器一组下面的「添加语言…」。
@@ -323,6 +350,8 @@ pub enum Setting {
     TerminalFontWeight,
     /// 终端默认光标形状（`terminal.cursorStyle`）。
     TerminalCursorStyle,
+    /// 终端外观配色（跟随主题 / 浅色 / 深色）。
+    TerminalTheme,
     /// 终端默认光标是否闪烁（`terminal.cursorBlinking`）。
     TerminalCursorBlinking,
     /// 终端中选中文字时自动复制。
@@ -331,6 +360,8 @@ pub enum Setting {
     TerminalRightClick,
     /// 关闭仍有程序运行的终端标签前确认。
     TerminalConfirmClose,
+    /// 重新打开目录时恢复上次的终端标签与工作目录（`terminal.restoreSession`）。
+    TerminalRestoreSession,
     /// 重新打开目录时终端先显示上次的输出（`terminal.restoreOutput`）。
     TerminalRestoreOutput,
     /// 用户未设置提示符时使用 winc 的提示符。
@@ -353,6 +384,10 @@ pub enum Setting {
     GitRememberCredentials,
     /// 信任所有仓库的配置（`git.trustAllRepositories`）。
     GitTrustAllRepositories,
+    /// 已信任的单个 Git 仓库（`Listed::git_trusted_repos` 下标），右侧带「撤销」按钮。
+    GitTrustedRepo(usize),
+    /// 清除全部已信任的 Git 仓库。
+    GitClearTrustedRepos,
     /// 光标所在行末尾的追溯提示（`git.inlineBlame`）。
     GitInlineBlame,
     /// 提交视图中的提交历史（`git.commitHistory`）。
@@ -361,6 +396,7 @@ pub enum Setting {
     GitLineCounts,
     /// 定时在后台获取（`git.autoFetch`）。
     GitAutoFetch,
+    GitLogAllBranches,
     /// 提交视图的更改列表按目录排成树；记在状态文件里，与「⋯」菜单中的是同一个开关。
     GitTree,
     /// 提交视图显示暂存区（`git.stagingArea`）；关闭时用勾选决定提交的内容。
@@ -474,8 +510,6 @@ pub enum Setting {
     PluginStarter(PluginStarter),
     /// 请求加载社区插件列表。
     CommunityLoad,
-    /// 社区插件列表的说明。
-    CommunityNotice,
     /// 刷新社区插件列表。
     CommunityRefresh,
     /// 社区插件列表加载中或空列表提示。
@@ -490,6 +524,12 @@ pub enum Setting {
     RemoteRememberPasswords,
     /// 在远端主机上提交时，主机上没有的 Git 用户名和邮箱取本机的设置（`remote.gitIdentity`）。
     RemoteGitIdentity,
+    /// 所有远端主机默认的服务程序安装目录（`remote.serverDir`）。
+    RemoteServerDir,
+    /// 所有远端主机默认的环境变量（`remote.env` 中的一项），右侧填写值。
+    RemoteEnv(&'static str),
+    /// 「默认环境变量」一组末尾的「添加变量…」：按「名称=值」填写一项。
+    AddRemoteEnv,
     /// 打开的目录所在主机上终端默认使用的 shell（`remote.hosts` 中这台主机的 `shell`）。
     HostShell,
     /// 打开的目录所在主机上服务程序的安装目录（这台主机的 `serverDir`）。
@@ -503,6 +543,7 @@ pub enum Setting {
     /// 把 Winc 列为各文件类型的候选程序（Windows 上由安装程序装在当前用户之下时）。
     FileAssociations,
     /// 把配置文件导出为一个文件。
+    OpenConfig,
     ExportSettings,
     /// 用导出的文件替换当前的配置。
     ImportSettings,
@@ -581,8 +622,16 @@ pub struct SettingsView<'a> {
     pub nav_scroll: f32,
     /// 正文的滚动量（像素）。
     pub scroll: f32,
+    /// 插件分栏右侧详情区的滚动量（像素）。
+    pub detail_scroll: f32,
     /// 卡片相对窗口中央的偏移（逻辑像素），见 [`settings_card`]。
     pub offset: (f32, f32),
+    /// 是否作为独立设置窗口铺满整个窗口，不画模态卡片边距与关闭按钮。
+    pub standalone: bool,
+    /// 独立窗口标题栏右端的窗口按钮区域。
+    pub controls: Rect,
+    /// 独立窗口左侧分类栏顶部为系统交通灯或左端窗口按钮留出的高度（逻辑像素）。
+    pub nav_top: f32,
 }
 
 /// 返回设置卡片在窗口 `window` 中的位置：从中央移动 `offset`，四周至少留出 `SETTINGS_MARGIN`。
@@ -632,7 +681,7 @@ pub struct SettingsLayout {
     /// 是否在显示搜索结果（搜索框不为空白）：此时正文是 [`search_sections`] 的各组，分类栏中
     /// 不标出当前页。
     pub searching: bool,
-    /// 右侧顶部：「设置 › 外观」和关闭按钮。
+    /// 右栏标题行，在独立窗口中避开窗口按钮。
     pub header: Rect,
     /// 插件设置页中用于返回列表的路径段。
     pub plugin_back: Option<Rect>,
@@ -648,6 +697,8 @@ pub struct SettingsLayout {
     pub separators: Vec<Rect>,
     /// 各设置行。
     pub rows: Vec<SettingRow>,
+    /// 插件列表页的顶部标签与左右分栏几何；非插件列表页时为 `None`。
+    pub plugin_split: Option<PluginSplit>,
     /// 「关于」页最下方版权与许可声明所在的行；其他页和搜索时为 `None`。
     pub footer: Option<Rect>,
     /// 内容的总高度（像素），用于计算最大滚动量。
@@ -692,14 +743,22 @@ impl SettingsLayout {
             editing,
             nav_scroll,
             scroll,
+            detail_scroll,
             offset,
+            standalone,
+            nav_top,
+            ..
         } = view;
         let searching = !query.trim().is_empty();
-        let card = settings_card(window, offset);
+        let card = if standalone {
+            window
+        } else {
+            settings_card(window, offset)
+        };
 
         let nav = Rect::new(card.x, card.y, SETTINGS_NAV_W.min(card.w), card.h);
         let right = Rect::new(nav.right(), card.y, (card.w - nav.w).max(0.0), card.h);
-        let (header, close, search_x) = header::parts(card, right, close_on_left);
+        let (header, close, search_x) = header::parts(card, right, close_on_left, view);
         // 「语言服务器」「Git」「终端」「远程」四项的高度按显示比例收放，下方各项随之滑动。
         let nav::NavParts {
             search,
@@ -707,7 +766,7 @@ impl SettingsLayout {
             scroll: nav_scroll,
             max_scroll: nav_max_scroll,
             pages,
-        } = nav::NavParts::compute(nav, search_x, nav_scroll, |page| match page {
+        } = nav::NavParts::compute(nav, search_x, nav_top, nav_scroll, |page| match page {
             SettingsPage::Terminal => terminal,
             SettingsPage::Git => git,
             SettingsPage::Remote => remote,
@@ -726,15 +785,64 @@ impl SettingsLayout {
             (right.bottom() - header.bottom()).max(0.0),
         );
 
-        let (x, group_w) = (
-            body.x + SETTINGS_PAD,
-            (body.w - SETTINGS_PAD * 2.0).max(0.0),
-        );
+        let avail_w = (body.w - SETTINGS_PAD * 2.0).max(0.0);
+        let group_w = if standalone {
+            avail_w.min(680.0)
+        } else {
+            avail_w
+        };
+        let x = body.x + ((body.w - group_w) / 2.0).round();
         let mut y = body.y - super::drawn_scroll(scroll);
         let mut groups = Vec::new();
         let mut headings = Vec::new();
         let mut separators = Vec::new();
         let mut rows = Vec::new();
+        let mut plugin_split = None;
+
+        if page == SettingsPage::Plugins && !searching && listed.plugin_page.is_none() {
+            rows.push(plugins::plugin_tools_row(
+                header,
+                header::controls_right(header, close, right.right()),
+                measure,
+            ));
+            let res = plugins::compute_plugin_split(
+                body,
+                listed,
+                scroll,
+                detail_scroll,
+                editing,
+                themes,
+                measure,
+            );
+            rows.extend(res.rows);
+            if res.handles_body {
+                let content_h = res.content_h;
+                return SettingsLayout {
+                    card,
+                    nav,
+                    search,
+                    nav_body,
+                    nav_scroll,
+                    nav_max_scroll,
+                    pages,
+                    page,
+                    searching,
+                    header,
+                    plugin_back,
+                    close,
+                    body,
+                    groups,
+                    headings,
+                    separators,
+                    rows,
+                    plugin_split: Some(res.split),
+                    footer: None,
+                    content_h,
+                };
+            }
+            plugin_split = Some(res.split);
+            y = body.y + plugins::PLUGIN_TAB_BAR_H + 14.0 - super::drawn_scroll(scroll);
+        }
 
         let sections = if searching {
             let modules = Modules {
@@ -752,7 +860,13 @@ impl SettingsLayout {
         for section in sections {
             // 插件列表的搜索框和「添加插件」在标题行中，不随正文滚动。
             if section.items == [Setting::InstallPlugin] {
-                rows.push(plugins::plugin_tools_row(header, close, measure));
+                if plugin_split.is_none() {
+                    rows.push(plugins::plugin_tools_row(
+                        header,
+                        header::controls_right(header, close, right.right()),
+                        measure,
+                    ));
+                }
                 continue;
             }
             if std::mem::replace(&mut placed, true) {
@@ -843,6 +957,7 @@ impl SettingsLayout {
             headings,
             separators,
             rows,
+            plugin_split,
             footer,
             content_h: y + scroll - body.y + SETTINGS_BOTTOM,
         }
