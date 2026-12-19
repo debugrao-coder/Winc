@@ -61,12 +61,17 @@ impl App {
             true => self.bars.find.row_heights(),
             false => (0.0, 0.0),
         };
-        let (panel, shown) = (self.panels.sidebar.width, self.sidebar_shown());
+        let (panel, shown, hover) = (
+            self.panels.sidebar.width,
+            self.sidebar_shown(),
+            self.sidebar_hover_shown(),
+        );
         self.layout = Layout::compute(
             w,
             h,
             panel,
             shown,
+            hover,
             rows,
             self.gutter_width(),
             status_height,

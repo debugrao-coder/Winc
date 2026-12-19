@@ -31,13 +31,17 @@ impl App {
         if self.panels.sidebar.visible {
             return;
         }
+        if !self.pointer.cursor_inside {
+            self.retract_sidebar_hover();
+            return;
+        }
         if !self.sidebar_hover_reveal_enabled() {
             self.retract_sidebar_hover();
             return;
         }
         // 热区贴着编辑区左侧，从窗口的缩放边框之后起算：去左边缘调窗口大小不会误触发。
         let editor = self.layout.editor;
-        let inset = crate::app::lifecycle::title_bar::RESIZE_EDGE.max(8.0);
+        let inset = self.resize_border().max(8.0);
         let hot = x >= editor.x + inset
             && x <= editor.x + crate::theme::SIDEBAR_HOVER_ZONE
             && y >= editor.y

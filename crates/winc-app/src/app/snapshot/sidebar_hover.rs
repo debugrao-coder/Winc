@@ -11,6 +11,7 @@ const HOT: f32 = 20.0;
 
 fn autohide_app(path: &Path, dark: bool) -> App {
     let mut app = blank_app(dark);
+    app.pointer.cursor_inside = true;
     app.panels.sidebar.hover_reveal_off = false;
     if !path.is_dir()
         && let Some(parent) = path.parent()
