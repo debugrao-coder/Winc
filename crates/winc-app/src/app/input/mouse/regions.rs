@@ -134,12 +134,6 @@ impl App {
         self.request_redraw();
     }
 
-    /// 按指针所在的设置控件更新光标形状。
-    pub(super) fn update_settings_cursor(&mut self, x: f32, y: f32) {
-        let part = self.settings_part_at(x, y);
-        self.set_settings_cursor(part);
-    }
-
     pub(super) fn set_settings_cursor(&mut self, part: Option<SettingsPart>) {
         let editing = self.settings.editing.as_ref().map(|(s, _)| *s);
         let icon = match part {
@@ -285,48 +279,17 @@ impl App {
                 self.pointer.settings_plugin_pressed = Some(part);
             }
             Some(SettingsPart::PluginTab(tab)) => {
-                let prev = self.settings.listed.plugin_tab;
-                if prev != tab {
-                    self.settings.listed.plugin_tab = tab;
-                    self.settings.scroll = 0.0;
-                    self.settings.plugin_detail_scroll = 0.0;
-                    self.settings.plugin_subtab_slide = None;
-                    self.settings.cache = None;
-                    if self.animations_on() {
-                        self.settings.plugin_tab_slide = Some((
-                            prev,
-                            crate::app::animation::Clock::new(crate::app::animation::DETAILS_FADE),
-                        ));
-                    }
-                    self.start_plugin_detail_fade();
-                    if tab == crate::layout::PluginTab::Marketplace {
-                        self.ensure_community_inline_readme(
-                            self.settings.listed.selected_community,
-                        );
-                    } else if tab == crate::layout::PluginTab::Installed {
-                        let sel = self.settings.listed.selected_installed;
-                        self.prepare_installed_plugin_detail(sel);
-                    }
+                if self.settings.listed.plugin_tab != tab {
+                    self.show_plugin_tab(tab);
                 }
             }
             Some(SettingsPart::MarketDetailTab(tab)) => {
                 let prev = self.settings.listed.market_detail_tab;
                 if prev != tab {
                     self.settings.listed.market_detail_tab = tab;
-                    self.settings.plugin_detail_scroll = 0.0;
-                    if self.animations_on() {
-                        self.settings.plugin_subtab_slide = Some((
-                            SettingsPart::MarketDetailTab(prev),
-                            crate::app::animation::Clock::new(crate::app::animation::DETAILS_FADE),
-                        ));
-                    }
-                    self.start_plugin_body_fade();
+                    self.switch_plugin_detail_tab(SettingsPart::MarketDetailTab(prev));
                     let sel = self.settings.listed.selected_community;
-                    if tab == crate::layout::MarketDetailTab::Contents {
-                        self.ensure_community_inline_overview(sel);
-                    } else {
-                        self.ensure_community_inline_readme(sel);
-                    }
+                    self.ensure_community_inline_readme(sel);
                 }
             }
             Some(SettingsPart::InstalledDetailTab(tab)) => {
@@ -334,14 +297,7 @@ impl App {
                 if prev != tab {
                     self.settings_leave_field();
                     self.settings.listed.installed_detail_tab = tab;
-                    self.settings.plugin_detail_scroll = 0.0;
-                    if self.animations_on() {
-                        self.settings.plugin_subtab_slide = Some((
-                            SettingsPart::InstalledDetailTab(prev),
-                            crate::app::animation::Clock::new(crate::app::animation::DETAILS_FADE),
-                        ));
-                    }
-                    self.start_plugin_body_fade();
+                    self.switch_plugin_detail_tab(SettingsPart::InstalledDetailTab(prev));
                     let sel = self.settings.listed.selected_installed;
                     self.prepare_installed_plugin_detail(sel);
                 }
@@ -350,9 +306,7 @@ impl App {
                 if self.settings.listed.selected_installed != index {
                     self.settings_leave_field();
                     self.settings.listed.selected_installed = index;
-                    self.settings.plugin_detail_scroll = 0.0;
-                    self.settings.plugin_subtab_slide = None;
-                    self.start_plugin_detail_fade();
+                    self.reset_plugin_detail();
                 }
                 self.settings.selected = crate::layout::Setting::Plugin(index);
                 self.prepare_installed_plugin_detail(index);
@@ -361,9 +315,7 @@ impl App {
                 if self.settings.listed.selected_community != index {
                     self.settings.listed.selected_community = index;
                     self.settings.listed.market_detail_tab = crate::layout::MarketDetailTab::Readme;
-                    self.settings.plugin_detail_scroll = 0.0;
-                    self.settings.plugin_subtab_slide = None;
-                    self.start_plugin_detail_fade();
+                    self.reset_plugin_detail();
                 }
                 self.settings.selected = crate::layout::Setting::CommunityPlugin(index);
                 self.ensure_community_inline_readme(index);
@@ -803,14 +755,10 @@ impl App {
         let count = self.click_count(x, y);
 
         // `⌘` 单击打开链接或转到定义，其他平台上为 `Ctrl` 单击。
-        let jump = if cfg!(target_os = "macos") {
-            self.pointer.modifiers.super_key()
-        } else {
-            self.pointer.modifiers.control_key()
-        };
+        let jump = self.command_held();
         // 搜索结果标签页：结果行支持双击或 `⌘`/`Ctrl` 单击跳回原始行列，文件分组标题支持
         // `⌘`/`Ctrl` 单击打开文件（保留标题行双击选词）。
-        if !l.gutter.contains(x, y) && (count == 2 || (jump && count == 1)) {
+        if !l.gutter.contains(x, y) && (count == 2 || jump) {
             let on_row = self
                 .editor
                 .active()
@@ -830,7 +778,7 @@ impl App {
         if !l.gutter.contains(x, y) && self.click_lsp_inlay((x, y), jump, count) {
             return;
         }
-        if jump && count == 1 && !l.gutter.contains(x, y) {
+        if jump && !l.gutter.contains(x, y) {
             self.select(pos, pos);
             // 链接先于名字：不在链接上时转到定义。
             if !self.open_link_at_caret() {
@@ -897,10 +845,18 @@ impl App {
             _ => {
                 let anchor = if shift { doc.selection.anchor } else { pos };
                 doc.selection = Selection::new(anchor, pos);
-                self.start_text_drag(Drag::Select {
-                    by_word: false,
-                    origin: (anchor, anchor),
-                });
+                let units = self.line_at_units(x.max(self.layout.text.x), y);
+                match units.filter(|_| !shift) {
+                    Some(units) => self.start_text_drag(Drag::SelectSwitch {
+                        origin: pos,
+                        units,
+                        columns: false,
+                    }),
+                    None => self.start_text_drag(Drag::Select {
+                        by_word: false,
+                        origin: (anchor, anchor),
+                    }),
+                }
             }
         }
     }

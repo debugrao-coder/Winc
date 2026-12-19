@@ -309,6 +309,20 @@ fn link_tip(app: &App) -> Option<(Rect, String)> {
             let hint = t!("preview-markdown-link-hint", key = key);
             (anchor, format!("{target}\n{hint}"))
         }
+        // 代码块右上角的「自动换行」切换按钮。
+        Hover::MarkdownLink(i) | Hover::MarkdownLinkText(i)
+            if app.hits.markdown_links.get(i).is_some_and(|(_, url, ..)| {
+                url == crate::app::preview::markdown::laid::CODE_WRAP
+            }) =>
+        {
+            let (rect, ..) = app.hits.markdown_links.get(i)?;
+            let label = if app.state.markdown_code_nowrap {
+                t!("preview-markdown-code-wrap-on")
+            } else {
+                t!("preview-markdown-code-wrap-off")
+            };
+            (*rect, label.to_owned())
+        }
         // Markdown 预览中的链接：有 title 时提示 title，否则提示地址，脚注的编号提示脚注的内容；
         // 可编辑的预览中另起一行说明怎样打开。
         Hover::MarkdownLink(i) | Hover::MarkdownLinkText(i) if !app.markdown_link_is_control(i) => {
@@ -347,6 +361,33 @@ fn link_tip(app: &App) -> Option<(Rect, String)> {
 /// 返回鼠标所在的日志条目（头像、提交图的线段、截短的分支名、文件和提交说明）的提示；鼠标不在
 /// 这些位置上时为 `None`。
 fn log_tip(app: &App) -> Option<(Rect, String)> {
+    use crate::app::git::log::{LogPill, LogTarget};
+    if let Hover::Log(target @ LogTarget::Filter(pill)) = app.pointer.hover {
+        let rect = app.hits.log.iter().find(|(_, t)| *t == target)?.0;
+        let view = app.log_view()?;
+        let values: &[String] = match pill {
+            LogPill::Branch => &view.query.branches,
+            LogPill::Author => &view.query.authors,
+            LogPill::Path => &view.query.paths,
+            _ => &[],
+        };
+        let text = if (2..=5).contains(&values.len()) {
+            values
+                .iter()
+                .map(|s| pill.label(s))
+                .collect::<Vec<_>>()
+                .join("\n")
+        } else if pill == LogPill::Repo && (2..=5).contains(&view.repositories.len()) {
+            view.repositories
+                .iter()
+                .map(|r| app.log_repository_name(r))
+                .collect::<Vec<_>>()
+                .join("\n")
+        } else {
+            git::log::pill_value(app, view, pill)
+        };
+        return Some((rect, text));
+    }
     Some(match app.pointer.hover {
         // 日志列表中的作者头像：提示作者名和邮箱。
         Hover::Log(crate::app::git::log::LogTarget::Avatar(i)) => {
@@ -380,7 +421,7 @@ fn log_tip(app: &App) -> Option<(Rect, String)> {
                 .log
                 .refs_popover
                 .as_ref()
-                .is_some_and(|p| p.oid == commit.oid)
+                .is_some_and(|p| p.key.matches(commit))
             {
                 return None;
             }
@@ -470,7 +511,7 @@ fn log_tip(app: &App) -> Option<(Rect, String)> {
             (hit.0, fold_all_tip(&app.log_file_layout()))
         }
         // 日志列表中延伸到右端仍放不下的提交说明：提示整句。
-        Hover::Log(crate::app::git::log::LogTarget::Row(i)) if app.git.log.clipped == Some(i) => {
+        Hover::Log(crate::app::git::log::LogTarget::Row(i)) => {
             let hit = app
                 .hits
                 .log
@@ -478,7 +519,14 @@ fn log_tip(app: &App) -> Option<(Rect, String)> {
                 .find(|(_, t)| *t == crate::app::git::log::LogTarget::Row(i));
             let commit = app.log_view().and_then(|v| v.commits.get(i));
             match (hit, commit) {
-                (Some(&(rect, _)), Some(c)) => (rect, c.subject.clone()),
+                (Some(&(rect, _)), Some(c)) => {
+                    let label = match &c.repository {
+                        Some(root) => format!("{}\n{}", c.subject, root.display()),
+                        None if app.git.log.clipped == Some(i) => c.subject.clone(),
+                        None => return None,
+                    };
+                    (rect, label)
+                }
                 _ => return None,
             }
         }
@@ -559,7 +607,11 @@ fn git_tip(app: &App) -> Option<(Rect, String)> {
                 LogTarget::BranchesCollapseAll => t!("git-log-collapse-branches"),
                 _ => return None,
             };
-            Some((rect, label.to_owned()))
+            let action = match target {
+                LogTarget::Refresh => Some(Action::GitRefreshLog),
+                _ => None,
+            };
+            Some((rect, crate::layout::with_key(label, action)))
         }
         _ => None,
     }

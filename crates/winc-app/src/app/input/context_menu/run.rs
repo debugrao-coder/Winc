@@ -33,7 +33,12 @@ impl App {
         self.overlays.menu_button = None;
 
         // 菜单中灰显的项本来点不到，这里再校验一次（例如菜单打开期间按了它的快捷键）。
-        if !MenuEntry::offers(&menu.entries, command) {
+        if !MenuEntry::offers(&menu.entries, command)
+            || menu
+                .log_root
+                .as_deref()
+                .is_some_and(|root| self.active_log_root() != Some(root))
+        {
             return;
         }
 
@@ -51,25 +56,40 @@ impl App {
         match menu.target {
             MenuTarget::Tree(path) => self.run_tree_command(command, path),
             MenuTarget::Tab(id) => self.run_tab_command(command, id),
-            MenuTarget::CommitFile(path) => self.run_commit_file_command(command, path),
+            MenuTarget::CommitFile(root, paths) => {
+                self.run_commit_file_command(command, root, paths)
+            }
+            MenuTarget::CommitGroup(root, group) => {
+                self.run_commit_group_command(command, root, group);
+            }
             MenuTarget::Repository(root) => self.run_repository_command(command, &root),
             // 提交上的分支子菜单：分支按弹出菜单时的列表解释。
             MenuTarget::LogCommit(_) | MenuTarget::HistoryCommit(_)
                 if let MenuCommand::GitBranch(op, i) = command =>
             {
-                if let Some(branch) = menu.branches.get(i).cloned() {
+                if (menu.log_root.is_none() || menu.log_root == self.git.root)
+                    && let Some(branch) = menu.branches.get(i).cloned()
+                {
                     self.run_branch_op(op, branch);
                 }
             }
             MenuTarget::LogCommit(oid) => self.run_log_commit_command(command, &oid, true),
             MenuTarget::LogCommits(oids) => match command {
-                MenuCommand::LogCherryPick => self.cherry_pick_commits(oids),
-                MenuCommand::LogSquashCommits => self.start_squash_commits(oids),
+                MenuCommand::LogCherryPick if self.log_commits_pickable(&oids) => {
+                    self.cherry_pick_commits(oids)
+                }
+                MenuCommand::LogSquashCommits if self.log_commits_squashable(&oids) => {
+                    self.start_squash_commits(oids)
+                }
                 MenuCommand::LogCompareCommits => self.compare_log_commits(&oids),
                 _ => {}
             },
             MenuTarget::HistoryCommit(oid) => self.run_log_commit_command(command, &oid, false),
-            MenuTarget::LogFile(i, path) => self.run_log_file_command(command, i, path),
+            MenuTarget::LogFile(i, path) => {
+                if self.log_file(i).is_some_and(|f| f.path == path) {
+                    self.run_log_file_command(command, i, path);
+                }
+            }
             MenuTarget::SearchResult(path, m) => self.run_search_result_command(command, path, m),
             MenuTarget::SearchDock(index) => self.run_docked_search_command(command, index),
             // 分支、储藏的下标按弹出菜单时的列表解释：菜单打开期间状态刷新后，
@@ -102,39 +122,9 @@ impl App {
                 }
                 _ => {}
             },
-            MenuTarget::LogRepo => {
-                if let MenuCommand::LogRepo(i) = command
-                    && let Some(root) = self.git.repositories.get(i).cloned()
-                {
-                    self.git_show_log_for(root);
-                }
-            }
             MenuTarget::LogDate => {
                 if let MenuCommand::LogSince(days) = command {
                     self.change_log_query(|q| q.since_days = (days > 0).then_some(days));
-                }
-            }
-            MenuTarget::LogPath => match command {
-                MenuCommand::LogPath(0) => self.change_log_query(|q| q.paths.clear()),
-                MenuCommand::LogPath(i) => {
-                    if let Some(path) = self.git.log.paths.get(i - 1).cloned() {
-                        self.toggle_log_path(path);
-                    }
-                }
-                MenuCommand::LogPathOther => self.open_log_path_dialog(),
-                _ => {}
-            },
-            MenuTarget::LogAuthor if command == MenuCommand::LogAuthorMe => {
-                let me = self.git.my_email.clone();
-                self.toggle_log_author(me);
-            }
-            // 作者可以选几位：选一位加上或去掉它，「全部作者」清空。
-            MenuTarget::LogAuthor => {
-                if let MenuCommand::LogAuthor(i) = command {
-                    match i.checked_sub(1).and_then(|i| self.git.log.authors.get(i)) {
-                        Some(author) => self.toggle_log_author(author.clone()),
-                        None => self.change_log_query(|q| q.authors.clear()),
-                    }
                 }
             }
             MenuTarget::Editor(id) => self.run_editor_command(command, id),
@@ -156,6 +146,12 @@ impl App {
                 }
                 MenuCommand::Cut => self.copy(true),
                 MenuCommand::Copy => self.copy(false),
+                MenuCommand::CopyMarkdown => {
+                    if let Some(source) = self.markdown_selected_source() {
+                        self.set_clipboard(source, false);
+                        self.flash(winc_i18n::t!("editor-selection-copied"));
+                    }
+                }
                 MenuCommand::Paste => self.paste(),
                 MenuCommand::SelectAll if self.markdown_live() => {
                     self.run(winc_editor::Command::SelectAll);
@@ -767,11 +763,11 @@ impl App {
                 }
                 _ => {}
             },
-            MenuTarget::TerminalShells => {
-                if let MenuCommand::NewTerminalShell(i) = command {
-                    self.new_terminal_with_shell(i);
-                }
-            }
+            MenuTarget::TerminalShells => match command {
+                MenuCommand::NewTerminalShell(i) => self.new_terminal_with_shell(i),
+                MenuCommand::NewSshTerminal => self.open_terminal_host_picker(),
+                _ => {}
+            },
             MenuTarget::TreeTools => {
                 if let Some(tool) = tree_tool_of(command) {
                     self.run_tree_tool(tool);
@@ -1034,39 +1030,16 @@ impl App {
                 _ => {}
             }
         }
-        let Some(index) = self
-            .editor
-            .index_of(id)
-            .filter(|&i| i < self.editor.tab_count())
-        else {
+        let Some(index) = self.tab_index(id) else {
             return;
         };
         let docs = self.editor.tabs();
         let path = docs[index].path.clone();
-
-        // 右键点在多选的标签上：关闭、关闭其他、保存作用于选中的各个标签，关闭左侧、右侧以选中的
-        // 最左、最右一个为界。
-        let selection = self.tab_selection();
-        let (first, last) = self.tab_span(id, index);
-        if selection.len() > 1 && selection.contains(&id) {
-            match command {
-                MenuCommand::Close => return self.close_tabs(selection),
-                MenuCommand::Save => return self.save_documents(&selection),
-                MenuCommand::MoveToNewWindow => return self.move_tabs_to_new_window(&selection),
-                MenuCommand::CloseOthers => {
-                    let ids = docs
-                        .iter()
-                        .filter(|d| !d.is_pinned() && !selection.contains(&d.id))
-                        .map(|d| d.id)
-                        .collect();
-                    return self.close_tabs(ids);
-                }
-                MenuCommand::PinTab(pinned) => return self.pin_tabs(&selection, pinned),
-                _ => {}
-            }
-        }
+        let targets: Vec<_> = self.tab_targets(index).collect();
+        let selection = || targets.iter().map(|&i| docs[i].id).collect::<Vec<_>>();
 
         match command {
+            MenuCommand::Save if targets.len() > 1 => self.save_documents(&selection()),
             MenuCommand::Save => self.save_tab(id, false),
             MenuCommand::SaveAs => self.pick(Pick::SaveAs(id)),
             MenuCommand::Rename => self.open_tab_rename(id),
@@ -1102,8 +1075,8 @@ impl App {
                     self.git_ignore(&path, file, kind);
                 }
             }
-            MenuCommand::Close => self.close_tab(index),
-            MenuCommand::MoveToNewWindow => self.move_tabs_to_new_window(&[id]),
+            MenuCommand::Close => self.close_tabs(selection()),
+            MenuCommand::MoveToNewWindow => self.move_tabs_to_new_window(&selection()),
             MenuCommand::SplitRight | MenuCommand::SplitDown => {
                 self.activate_tab(index);
                 let down = command == MenuCommand::SplitDown;
@@ -1120,27 +1093,13 @@ impl App {
                     self.run_script(&path);
                 }
             }
-            MenuCommand::PinTab(pinned) => self.pin_tabs(&[id], pinned),
-            // 批量关闭保留固定的标签。
-            MenuCommand::CloseOthers => {
-                let others = docs.iter().filter(|d| d.id != id && !d.is_pinned());
-                self.close_tabs(others.map(|d| d.id).collect());
-            }
-            MenuCommand::CloseRight => {
-                let right = docs[last + 1..].iter().filter(|d| !d.is_pinned());
-                self.close_tabs(right.map(|d| d.id).collect());
-            }
-            MenuCommand::CloseLeft => {
-                let left = docs[..first].iter().filter(|d| !d.is_pinned());
-                self.close_tabs(left.map(|d| d.id).collect());
-            }
-            MenuCommand::CloseSaved => {
-                let saved = docs.iter().filter(|d| !d.is_dirty() && !d.is_pinned());
-                self.close_tabs(saved.map(|d| d.id).collect());
-            }
-            MenuCommand::CloseAll => {
-                let all = docs.iter().filter(|d| !d.is_pinned());
-                self.close_tabs(all.map(|d| d.id).collect());
+            MenuCommand::PinTab(pinned) => self.pin_tabs(&targets, pinned),
+            MenuCommand::CloseOthers
+            | MenuCommand::CloseRight
+            | MenuCommand::CloseLeft
+            | MenuCommand::CloseSaved
+            | MenuCommand::CloseAll => {
+                self.close_tabs(tabs_to_close(docs, &targets, command).collect());
             }
             MenuCommand::CopyPath | MenuCommand::CopyRelativePath => {
                 if let Some(path) = self.document_file_target(id).map(Path::to_owned) {
@@ -1172,34 +1131,17 @@ impl App {
         }
     }
 
-    /// 固定（`pinned` 为真）或取消固定 `ids` 里的标签，它们之间保持原有的先后。
-    fn pin_tabs(&mut self, ids: &[DocumentId], pinned: bool) {
-        let mut indices: Vec<usize> = ids
-            .iter()
-            .filter_map(|&id| self.editor.index_of(id))
-            .collect();
-        indices.sort_unstable();
-        // 取消固定的标签依次排到固定标签之后，倒着处理才不颠倒先后。
-        if !pinned {
-            indices.reverse();
+    /// 固定预览标签时使其成为普通标签。
+    pub(in crate::app) fn pin_tabs(&mut self, indices: &[usize], pinned: bool) {
+        if pinned && self.preview_on_click() {
+            for &index in indices {
+                self.keep_tab(index);
+            }
         }
-        for index in indices {
-            self.editor.pin_tab(index, pinned);
-        }
+        self.editor.pin_tabs(indices, pinned);
+        self.remember_session();
         self.relayout();
         self.request_redraw();
-    }
-
-    /// 右键点在第 `index` 个标签（文档 `id`）上时，菜单作用的标签范围：它在多选的选区里时是
-    /// 选中的最左、最右一个的下标，否则只是它自己。
-    pub(super) fn tab_span(&self, id: DocumentId, index: usize) -> (usize, usize) {
-        let selection = self.tab_selection();
-        if selection.len() < 2 || !selection.contains(&id) {
-            return (index, index);
-        }
-        let indices = selection.iter().filter_map(|&id| self.editor.index_of(id));
-        let (first, last) = indices.fold((index, index), |(a, b), i| (a.min(i), b.max(i)));
-        (first, last)
     }
 
     /// 文件树里选中的文件（不含目录），按显示顺序。

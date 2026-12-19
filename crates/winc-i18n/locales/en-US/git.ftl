@@ -321,10 +321,7 @@ git-log-expand-branches = Expand All Branches
 git-log-collapse-branches = Collapse All Branches
 git-compare-title = Compare Two Versions
 git-compare-range-title = Changes of { $count } Selected Commits
-git-log-path-title = Filter by Path
-git-log-path-label = Path
-git-log-path-placeholder = Relative to the repository root, e.g. src/app or *.rs
-git-log-path-button = Filter
+git-log-path-placeholder = Search paths or enter a pattern, e.g. *.rs
 git-log-filter-date = Date
 git-log-filter-path = Path
 git-log-filter-branches = { $count } branches
@@ -474,6 +471,13 @@ git-force-push-confirm-detail = { $count ->
    *[other] { $count } upstream commits will be replaced with your rewritten local versions. If others have pushed new commits since, the push is rejected.
 }
 git-force-push-confirm-button = Force Push
+git-force-push-to-confirm = Force push to “{ $remote }/{ $target }”?
+git-force-push-to-confirm-detail =
+    Replacing the remote branch with “{ $source }” may discard remote-only commits.
+    Git will reject the push if the branch differs from the preview.
+git-force-push-create-detail =
+    Git will create the remote branch from “{ $source }”.
+    If the branch already exists, Git will reject the push.
 git-push-confirm-publish-button = Publish
 git-push-confirm-review = Review Commits
 git-push-confirm-more = { $count ->
@@ -492,6 +496,8 @@ git-push-form-branch = Branch
 git-push-form-commits = Commits
 git-push-form-tags = Push tags
 git-push-form-tags-hint = All local tags
+git-push-form-force = Force push
+git-push-form-force-hint = --force-with-lease
 git-push-form-pushing = Pushing…
 git-push-form-nothing = No new commits
 git-push-form-branch-invalid = Invalid branch name
@@ -586,6 +592,9 @@ git-diff-head-unreadable = Couldn’t read the last committed version of “{ $n
 git-diff-index-unreadable = Couldn’t read the staged version of “{ $name }”: { $error }
 git-diff-too-large = “{ $name }” is too large; no diff is shown
 git-diff-binary = “{ $name }” is a binary file; no diff is shown
+git-image-diff-missing = Not present in this version
+git-image-diff-read-failed = Can’t read image: { $error }
+git-image-diff-zoom = Switch between fit and original size
 git-diff-identical = “{ $name }” is the same as in the last commit; no changes
 git-diff-line-endings-only = “{ $name }” differs from the last commit only in line endings
 git-diff-side-worktree-deleted = Working Tree · Deleted
@@ -724,6 +733,10 @@ git-log-filter-remote = Remote
 git-log-filter-all = All
 git-log-filter-repo = Repository
 git-log-filter-branch = Branch
+git-log-select-hint = to toggle
+git-log-select-clear = Clear
+git-log-select-apply = Apply
+git-log-select-empty = No matches
 git-log-branch-picker-placeholder = Search branches by name
 git-log-filter-author = Author
 git-log-filter-file = File { $path }
@@ -939,6 +952,20 @@ git-change-popup-more-lines = { $count ->
 ## Commit view file list
 
 git-commit-group-changes = Changes
+git-changelist-active = Active
+git-changelist-new = New Changelist…
+git-changelist-rename = Rename Changelist…
+git-changelist-delete = Delete Changelist
+git-changelist-set-active = Set Active Changelist
+git-changelist-move-to = Move to Changelist
+git-changelist-new-title = New Changelist
+git-changelist-new-placeholder = Changelist name
+git-changelist-new-hint = Stored locally only
+git-changelist-rename-title = Rename Changelist
+git-changelist-rename-placeholder = New changelist name
+git-changelist-rename-hint = Enter to rename
+git-changelist-name-empty = Changelist name cannot be empty
+git-changelist-name-duplicate = A changelist with that name already exists
 git-commit-group-staged = Staged Changes
 git-commit-group-conflicts = Conflicts
 git-commit-group-untracked = Untracked Files
@@ -1026,6 +1053,7 @@ git-merge-edit-conflict = Edit Manually
 git-combined-title = Uncommitted Changes
 git-combined-select-file = Select a file in the diff first
 git-combined-no-text-change = No text changes
+git-combined-no-image-change = No image changes
 git-combined-comparing = Comparing…
 git-combined-empty = No uncommitted changes
 git-combined-files = { $count ->
@@ -1039,3 +1067,6 @@ git-combined-next = Next Change
 git-combined-collapse-files = Collapse All Files
 git-combined-expand-files = Expand All Files
 git-generate-prompt-failed = Cannot access the commit message prompt: { $error }
+
+git-log-repositories-all = All repositories
+git-log-repositories-count = { $count } repositories

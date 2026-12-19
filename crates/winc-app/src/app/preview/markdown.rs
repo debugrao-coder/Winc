@@ -165,6 +165,8 @@ pub(crate) struct MarkdownPreview {
     pub area: cpui_render::Rect,
     /// 预览的文档；当前标签改变时重新开始。
     pub doc: Option<DocumentId>,
+    /// 已确认不在围栏内的行首（文档、版本、行号），连续编辑时从这里继续检查。
+    outside_fence: std::cell::Cell<Option<(DocumentId, u64, usize)>>,
     /// 最近一次解析的结果。
     pub parsed: Option<Arc<Markdown>>,
     /// `parsed` 的序号：每次换上新的解析结果或就地重新解析其中的块都加 1，排版据此判断结果
@@ -421,6 +423,7 @@ impl Default for MarkdownPreview {
         let (sender, receiver) = mpsc::channel();
         Self {
             doc: None,
+            outside_fence: Default::default(),
             parsed: None,
             parse_serial: 0,
             numbers: None,
@@ -638,53 +641,6 @@ struct Fenced {
     empty: bool,
     /// 内容各行的行号。
     content: std::ops::Range<usize>,
-}
-
-/// 返回第 `line` 行末尾（换行符之前）的位置（字符偏移）。
-fn line_end(rope: &ropey::Rope, line: usize) -> usize {
-    let text = rope.line(line);
-    let ending = text
-        .chars_at(text.len_chars())
-        .reversed()
-        .take_while(|c| matches!(c, '\n' | '\r'))
-        .count();
-    rope.line_to_char(line) + text.len_chars() - ending
-}
-
-/// `lines` 中的各行结束后是否处于围栏代码块内。
-///
-/// 依据 `CommonMark` 统计开、闭围栏：行首最多 3 个空格，之后为至少 3 个反引号或波浪号；
-/// 闭围栏与开围栏字符相同、长度不短于开围栏，且其后没有其他字符。
-fn in_fence<'a>(lines: impl Iterator<Item = ropey::RopeSlice<'a>>) -> bool {
-    let mut open: Option<(u8, usize)> = None;
-    for line in lines {
-        // 一行在 rope 的同一块里时不复制。
-        let text = std::borrow::Cow::<str>::from(line);
-        let text = text.trim_end_matches(['\n', '\r']);
-        let trimmed = text.trim_start_matches(' ');
-        if text.len() - trimmed.len() > 3 {
-            continue;
-        }
-        let Some(&mark) = trimmed
-            .as_bytes()
-            .first()
-            .filter(|b| matches!(b, b'`' | b'~'))
-        else {
-            continue;
-        };
-        let run = trimmed.bytes().take_while(|&b| b == mark).count();
-        if run < 3 {
-            continue;
-        }
-        match open {
-            None if mark == b'~' || !trimmed[run..].contains('`') => open = Some((mark, run)),
-            Some((m, n)) if m == mark && run >= n && trimmed[run..].trim().is_empty() => {
-                open = None
-            }
-            _ => {}
-        }
-    }
-    open.is_some()
 }
 
 /// 返回当前标签的 Markdown 预览区域。不显示时返回 `None`。
@@ -1072,6 +1028,18 @@ impl App {
             self.preview.markdown.selection = None;
             return false;
         }
+        self.scroll_markdown_key(key, cmd, area, true)
+    }
+
+    /// 以当前视口为基准用键盘滚动 Markdown 预览（↑↓、`PageUp`/`PageDown`、`Home`/`End`、
+    /// `⌘↑`/`⌘↓`，`allow_space` 为真时含空格翻页），不触发编辑态或光标显示。
+    pub(super) fn scroll_markdown_key(
+        &mut self,
+        key: &Key,
+        cmd: bool,
+        area: cpui_render::Rect,
+        allow_space: bool,
+    ) -> bool {
         let step = self.fonts.line_height * 2.0;
         let page = (area.h * 0.9).max(step);
         let back = self.pointer.modifiers.shift_key();
@@ -1085,10 +1053,10 @@ impl App {
             Key::Named(NamedKey::ArrowDown) => y + step,
             Key::Named(NamedKey::PageUp) => y - page,
             Key::Named(NamedKey::PageDown) => y + page,
-            Key::Named(NamedKey::Space) if back => y - page,
-            Key::Named(NamedKey::Space) => y + page,
-            Key::Character(c) if c == " " && back => y - page,
-            Key::Character(c) if c == " " => y + page,
+            Key::Named(NamedKey::Space) if allow_space && back => y - page,
+            Key::Named(NamedKey::Space) if allow_space => y + page,
+            Key::Character(c) if allow_space && c == " " && back => y - page,
+            Key::Character(c) if allow_space && c == " " => y + page,
             Key::Named(NamedKey::Home) => 0.0,
             Key::Named(NamedKey::End) => f32::MAX,
             _ => return false,
@@ -1396,6 +1364,49 @@ impl App {
             .as_ref()?
             .text(a.min(b), a.max(b));
         (!text.is_empty()).then_some(text)
+    }
+
+    /// 返回预览中选区覆盖的 Markdown 原文；没有选中、文档无源码（docx/EPUB/阅读标签）或解析
+    /// 尚未匹配当前文档时返回 `None`。
+    pub(crate) fn markdown_selected_source(&self) -> Option<String> {
+        let (a, b) = self.preview.markdown.selection?;
+        let (from, to) = (a.min(b), a.max(b));
+        if from == to {
+            return None;
+        }
+        let doc = self.editor.active()?;
+        if doc.unsupported.is_some()
+            || doc.reading.is_some()
+            || self.preview.markdown.lines.is_some()
+            || self.preview.markdown.doc != Some(doc.id)
+            || self.preview.markdown.checked != Some(doc.revision)
+        {
+            return None;
+        }
+        let layout = self.preview.markdown.layout.as_ref()?;
+        let parsed = self.preview.markdown.parsed.as_ref()?;
+        if layout.blocks.len() != parsed.blocks.len() || parsed.blocks.is_empty() {
+            return None;
+        }
+        let first = layout
+            .starts
+            .partition_point(|&s| s <= from)
+            .saturating_sub(1)
+            .min(parsed.blocks.len() - 1);
+        let last = layout
+            .starts
+            .partition_point(|&s| s < to)
+            .saturating_sub(1)
+            .min(parsed.blocks.len() - 1);
+        let byte_start = parsed.ranges[first].start;
+        let byte_end = parsed.ranges[last].end;
+        let rope = doc.text().rope()?;
+        if byte_start >= byte_end {
+            return None;
+        }
+        let source = rope.get_byte_slice(byte_start..byte_end)?.to_string();
+        let trimmed = source.trim_end_matches(['\r', '\n']);
+        (!trimmed.is_empty()).then(|| trimmed.to_owned())
     }
 
     /// 选中预览中的文字（⌘A）：选区完全位于同一个代码块内且尚未全选该代码块时，先全选该代码块；

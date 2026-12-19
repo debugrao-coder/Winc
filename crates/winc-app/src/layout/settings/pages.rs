@@ -157,12 +157,11 @@ impl SettingsPage {
                 sections
             }
             SettingsPage::Appearance => {
-                // 平滑滚动只在 macOS 上列出：其他平台上滚轮原本就一格一格立即滚动。系统标题栏只在
-                // 其他平台列出：macOS 上标题栏总是和内容融为一体。
                 let mut interface = vec![S::Zoom, S::StatusBar, S::Animations, S::SidebarAutoHide];
-                if cfg!(target_os = "macos") {
+                if cfg!(any(windows, target_os = "macos")) {
                     interface.push(S::SmoothScrolling);
-                } else {
+                }
+                if !cfg!(target_os = "macos") {
                     interface.push(S::SystemTitleBar);
                 }
                 vec![
@@ -215,6 +214,7 @@ impl SettingsPage {
                     t!("settings-group-text"),
                     vec![
                         S::TabWidth,
+                        S::InsertSpaces,
                         S::WordWrap,
                         S::WholeLines,
                         S::AlignColumns,
@@ -286,6 +286,7 @@ impl SettingsPage {
                     vec![
                         S::PreviewOnClick,
                         S::CloseTabOnDoubleClick,
+                        S::RenameOnTabClick,
                         S::NewFileOnDoubleClick,
                         S::FullTabNames,
                         S::MaxTabs,
@@ -388,7 +389,12 @@ impl SettingsPage {
                     ),
                     group(
                         t!("settings-group-font"),
-                        vec![S::TerminalFont, S::TerminalSize, S::TerminalFontWeight],
+                        vec![
+                            S::TerminalFont,
+                            S::TerminalSize,
+                            S::TerminalLineHeight,
+                            S::TerminalFontWeight,
+                        ],
                     ),
                     group(
                         t!("settings-group-cursor"),
@@ -652,7 +658,8 @@ impl Setting {
             | S::EditorSize
             | S::EditorLineHeight
             | S::EditorFontWeight
-            | S::TabWidth => SettingsPage::Editor,
+            | S::TabWidth
+            | S::InsertSpaces => SettingsPage::Editor,
             S::EditorLigatures | S::ItalicComments | S::WheelZoom => SettingsPage::Editor,
             S::LineNumbers | S::WordWrap | S::EditorRulers | S::WordSeparators => {
                 SettingsPage::Editor
@@ -673,6 +680,7 @@ impl Setting {
             S::CursorBlinking | S::DragAndDrop | S::AutoPair(_) => SettingsPage::Editor,
             S::FullTabNames
             | S::CloseTabOnDoubleClick
+            | S::RenameOnTabClick
             | S::NewFileOnDoubleClick
             | S::MaxTabs
             | S::HttpResponseBeside => SettingsPage::Files,
@@ -727,9 +735,10 @@ impl Setting {
             S::TerminalShell | S::TerminalPosition | S::TerminalTabPosition | S::TerminalFont => {
                 SettingsPage::Terminal
             }
-            S::TerminalSize | S::TerminalFontWeight | S::TerminalCopyOnSelect => {
-                SettingsPage::Terminal
-            }
+            S::TerminalSize
+            | S::TerminalLineHeight
+            | S::TerminalFontWeight
+            | S::TerminalCopyOnSelect => SettingsPage::Terminal,
             S::TerminalRightClick
             | S::TerminalTheme
             | S::TerminalCursorStyle
@@ -806,7 +815,7 @@ impl Setting {
             | S::PluginShownNote
             | S::PluginKey(..)
             | S::PluginsEmpty
-            | S::PluginStarter(_)
+            | S::PluginStarter
             | S::CommunityLoad
             | S::CommunityRefresh
             | S::CommunityStatus

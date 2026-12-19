@@ -2,6 +2,7 @@
 
 use super::super::touch;
 use super::*;
+use crate::app::git::log::BranchRow;
 use crate::app::git::panel::PanelHit;
 
 impl App {
@@ -86,7 +87,10 @@ impl App {
         let picker = matches!(
             target,
             Target::Picker
-                | Target::Scrollbar(Scrollbar::Picker | Scrollbar::SearchResults, _)
+                | Target::Scrollbar(
+                    Scrollbar::Picker | Scrollbar::SearchResults | Scrollbar::SearchPreview,
+                    _,
+                )
                 | Target::SearchDialog(_)
                 | Target::SearchDock(_)
         );
@@ -430,9 +434,7 @@ impl App {
         if self.settings.open {
             if self.is_settings_window() {
                 if let Some(direction) = self.resize_edge_at(x, y) {
-                    if let Some(window) = &self.window.handle {
-                        let _ = window.drag_resize_window(direction);
-                    }
+                    self.start_resize(direction);
                     return;
                 }
                 if let Some(control) = self.window_control_at(x, y) {
@@ -507,7 +509,10 @@ impl App {
             Target::Picker => {
                 self.click_picker(x, y);
             }
-            Target::Scrollbar(bar @ (Scrollbar::Picker | Scrollbar::SearchResults), grab) => {
+            Target::Scrollbar(
+                bar @ (Scrollbar::Picker | Scrollbar::SearchResults | Scrollbar::SearchPreview),
+                grab,
+            ) => {
                 self.grab_scrollbar(bar, grab);
             }
             Target::SearchDialog(part) => self.press_search_dialog(part, x, y),
@@ -598,6 +603,7 @@ impl App {
                     let preview = self.preview_index() == Some(index);
                     let was_active = self.editor.active == Some(index);
                     let can_rename = !double
+                        && self.config.rename_on_tab_click != Some(false)
                         && !preview
                         && was_active
                         && self.window.focused
@@ -691,9 +697,13 @@ impl App {
                     click.count = 2;
                 }
             }
-            // 分支面板里的分支：单击筛选，双击签出（第一次点击已经按它筛选了），
-            // 再连续点击不做别的。
-            Target::Log(target @ crate::app::git::log::LogTarget::BranchRow(i)) => {
+            // 分支和标签单击筛选，分支双击签出。分组和目录每次按下都要切换折叠。
+            Target::Log(target @ crate::app::git::log::LogTarget::BranchRow(i))
+                if matches!(
+                    self.log_branch_rows().get(i),
+                    Some(BranchRow::Branch { .. } | BranchRow::Tag(_))
+                ) =>
+            {
                 match self.click_count(x, y) {
                     1 => self.press_log(target),
                     2 => self.checkout_log_branch_row(i),

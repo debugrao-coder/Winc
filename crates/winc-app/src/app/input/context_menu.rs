@@ -275,6 +275,8 @@ pub enum MenuCommand {
     LspStop,
     /// 重新启动当前文档的语言服务器。
     LspRestart,
+    /// 状态栏语言服务器菜单顶部展示的服务器名称与版本号（只读展示项）。
+    LspInfo(usize),
     /// 显示服务器日志。
     LspLog,
     /// 文档使用多个服务器时显示其中一个的日志，参数为服务器在文档中的顺序（从 0 起）。
@@ -305,6 +307,8 @@ pub enum MenuCommand {
     RunSelect(usize),
     /// 用第几个 shell 新建终端。
     NewTerminalShell(usize),
+    /// 终端面板「+」菜单：选一台 SSH 主机，在其上新建终端。
+    NewSshTerminal,
     /// 打开运行配置文件。
     RunEdit,
     /// 项目名菜单：最近列表中的目录，参数为列表下标（从 0 起）。
@@ -365,6 +369,8 @@ pub enum MenuCommand {
     LocationForget,
     Cut,
     Copy,
+    /// Markdown 预览中复制选区对应的 Markdown 原文（保留标题、列表、粗体、公式等格式）。
+    CopyMarkdown,
     Paste,
     /// 远端的文件树：把这一项（多选时选中的各项）下载到本机的一个目录。
     Download,
@@ -609,22 +615,12 @@ pub enum MenuCommand {
     StatusPlace(usize),
     /// 推送对话框的远程：远程列表里第几个。
     FormRemote(usize),
-    /// 日志的仓库切换：`GitState::repositories` 的下标。
-    LogRepo(usize),
-    /// 日志的作者筛选：0 是全部作者，`i + 1` 是作者菜单里第 `i` 个作者。
-    LogAuthor(usize),
     /// 日志列表显示、隐藏一列。
     LogColumn(crate::app::git::log::LogColumn),
     /// 日志视图选项：切换是否仅显示第一父提交（`--first-parent`）。
     LogFirstParent,
-    /// 日志的作者筛选：只看自己（仓库配置的 `user.email`）的提交。
-    LogAuthorMe,
     /// 日志的日期筛选：只看最近几天的提交，0 是全部日期。
     LogSince(u32),
-    /// 日志的路径筛选：0 是全部路径，`i + 1` 是路径菜单里第 `i` 个路径（勾上或取消）。
-    LogPath(usize),
-    /// 日志的路径筛选：输入其他路径。
-    LogPathOther,
     /// 日志里的提交：签出（有本地分支指着它就签出该分支，没有就签出提交本身，先确认）。
     LogCheckout,
     /// 日志里的提交：从这里新建分支（输入名字）。
@@ -709,6 +705,16 @@ pub enum MenuCommand {
     CommitRun,
     /// 提交视图的「⋯」：放弃全部已跟踪文件的更改（先确认）。
     CommitDiscardAll,
+    /// 提交视图：新建自定义变更列表。
+    CommitChangelistNew,
+    /// 提交视图：重命名自定义变更列表。
+    CommitChangelistRename,
+    /// 提交视图：删除自定义变更列表（不丢弃文件修改，文件回到默认列表）。
+    CommitChangelistDelete,
+    /// 提交视图：设为活动变更列表。
+    CommitChangelistSetActive,
+    /// 提交视图：将选中文件移动到指定变更列表（`None` 为默认列表）。
+    CommitChangelistMove(Option<u32>),
     /// 变更列表中放弃当前仓库已勾选文件的更改（先确认）。
     CommitDiscardChecked,
     /// 提交视图的「⋯」：变更列表里勾上（为真）或取消勾选全部文件。
@@ -919,6 +925,7 @@ impl MenuCommand {
             MenuCommand::NewUntitled => Action::NewFile,
             MenuCommand::OpenFile => Action::OpenFile,
             MenuCommand::NewEditorTerminal => Action::NewEditorTerminal,
+            MenuCommand::NewSshTerminal => Action::NewSshTerminal,
             MenuCommand::SplitTerminal => Action::SplitTerminal,
             MenuCommand::MoveTerminalRight | MenuCommand::MoveTerminalDown => {
                 Action::MoveTerminalToGroup
@@ -1028,6 +1035,8 @@ impl MarkdownMenuLink {
 pub struct ContextMenu {
     /// 菜单作用的目标。
     pub target: MenuTarget,
+    /// 日志菜单打开时的仓库。
+    pub log_root: Option<PathBuf>,
     /// 菜单项。
     pub entries: Vec<MenuEntry>,
     /// 项目菜单弹出时的最近目录。

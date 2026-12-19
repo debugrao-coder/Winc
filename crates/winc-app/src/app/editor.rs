@@ -77,11 +77,18 @@ pub enum PromptKind {
     /// 储藏改动的说明（可为空）。
     Stash,
     /// 储藏这些文件的更改时输入说明。
-    StashFiles(Vec<PathBuf>),
+    StashFiles { root: PathBuf, paths: Vec<PathBuf> },
     /// 新 Git 标签的名称；`at` 为标签指向的提交（完整的提交号）。
     NewTag { at: String },
     /// 分支的新名称；`old` 为当前名称。
     RenameBranch { old: String },
+    /// 新建自定义变更列表的名称；`move_paths` 非空时创建后立即将这些文件移入新列表。
+    NewChangelist {
+        root: PathBuf,
+        move_paths: Vec<PathBuf>,
+    },
+    /// 重命名自定义变更列表。
+    RenameChangelist { root: PathBuf, id: u32 },
     /// Vim 模式下查找的模式；`forward` 为真时向后文查找。
     VimSearch { forward: bool },
     /// Vim 模式的命令行。
@@ -98,7 +105,12 @@ impl PromptKind {
     pub fn takes_text(&self) -> bool {
         matches!(
             self,
-            Self::Stash | Self::StashFiles(_) | Self::NewTag { .. } | Self::RenameBranch { .. }
+            Self::Stash
+                | Self::StashFiles { .. }
+                | Self::NewTag { .. }
+                | Self::RenameBranch { .. }
+                | Self::NewChangelist { .. }
+                | Self::RenameChangelist { .. }
         )
     }
 }

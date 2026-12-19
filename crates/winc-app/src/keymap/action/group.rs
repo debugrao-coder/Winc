@@ -17,6 +17,7 @@ impl Action {
             | GoToDeclaration
             | GoToTypeDefinition
             | SwitchHeaderSource
+            | GoToRelatedFile
             | OpenLink
             | FindReferences
             | GoBack
@@ -54,6 +55,7 @@ impl Action {
             | CloseTab
             | CloseOtherTabs
             | CloseAllTabs
+            | TogglePinTab
             | ReopenClosed
             | NextTab
             | PreviousTab
@@ -171,6 +173,7 @@ impl Action {
             | JumpToBracket
             | TransformToUppercase
             | TransformToLowercase
+            | TransformToggleCase
             | TransformToTitlecase
             | SortLinesAscending
             | SortLinesDescending
@@ -267,6 +270,7 @@ impl Action {
             | NextDiffFile
             | PreviousDiffFile
             | ToggleDiffLayout
+            | DiffOpenSource
             | GitShowChanges
             | GitShowAllChanges
             | GitToggleCombinedDiff
@@ -278,6 +282,7 @@ impl Action {
             | GitRewordCommit
             | GitGoToChildCommit
             | GitGoToParentCommit
+            | GitRefreshLog
             | GitShowOutput
             | GitGenerateCommitMessage
             | GitClone
@@ -305,6 +310,7 @@ impl Action {
             | GitSelectionHistory
             | GitBlame
             | ShowCommit
+            | GitFocusChanges
             | GitRevertChange
             | ToggleTerminal
             | ToggleTerminalPanel
@@ -321,6 +327,7 @@ impl Action {
             | TerminalPaste
             | NewTerminal
             | NewEditorTerminal
+            | NewSshTerminal
             | CloseTerminal
             | NextTerminal
             | PreviousTerminal
@@ -379,6 +386,7 @@ impl Action {
             | Action::GitRewordCommit
             | Action::GitGoToChildCommit
             | Action::GitGoToParentCommit
+            | Action::GitRefreshLog
             | Action::GitShowOutput
             | Action::GitGenerateCommitMessage
             | Action::GitClone
@@ -406,6 +414,7 @@ impl Action {
             | Action::GitSelectionHistory
             | Action::GitBlame
             | Action::ShowCommit
+            | Action::GitFocusChanges
             | Action::GitRevertChange => Some(Module::Git),
             Action::ToggleTerminal
             | Action::ToggleTerminalPanel
@@ -420,6 +429,7 @@ impl Action {
             | Action::TerminalPaste
             | Action::NewTerminal
             | Action::NewEditorTerminal
+            | Action::NewSshTerminal
             | Action::CloseTerminal
             | Action::NextTerminal
             | Action::PreviousTerminal
