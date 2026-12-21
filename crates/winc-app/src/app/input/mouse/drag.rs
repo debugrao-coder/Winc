@@ -43,7 +43,7 @@ impl App {
         let editor = self.layout.editor;
         let inset = self.resize_border().max(8.0);
         let hot = x >= editor.x + inset
-            && x <= editor.x + crate::theme::SIDEBAR_HOVER_ZONE
+            && x <= editor.x + winc_theme::SIDEBAR_HOVER_ZONE
             && y >= editor.y
             && y <= editor.bottom();
         let inside = self.layout.sidebar.right() > 0.0 && self.layout.sidebar.contains(x, y);

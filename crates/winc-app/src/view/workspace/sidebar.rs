@@ -1060,9 +1060,9 @@ pub(in crate::view) fn sidebar_overlay_body(app: &App) -> Rect {
     let sidebar = app.layout.sidebar;
     Rect::new(
         sidebar.x,
-        crate::theme::TOP_BAR_END,
+        winc_theme::TOP_BAR_END,
         sidebar.w,
-        (sidebar.bottom() - crate::theme::TOP_BAR_END).max(0.0),
+        (sidebar.bottom() - winc_theme::TOP_BAR_END).max(0.0),
     )
 }
 

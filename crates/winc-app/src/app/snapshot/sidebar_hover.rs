@@ -35,7 +35,7 @@ fn hovering_the_editor_left_band_slides_the_sidebar_over_the_body() {
     paint(&mut app);
     assert!(app.panels.sidebar.hover_reveal);
     assert!(app.sidebar_interactive());
-    assert_eq!(app.layout.sidebar.x, crate::theme::ISLAND_MARGIN);
+    assert_eq!(app.layout.sidebar.x, winc_theme::ISLAND_MARGIN);
     assert_eq!(app.layout.editor.x, editor_x);
 
     // 窗口的缩放边框那一段不触发：去左边缘调窗口大小时侧栏不会滑出来。
@@ -128,7 +128,7 @@ fn focusing_the_sidebar_pins_it() {
     assert!(!app.sidebar_open());
 
     // 把焦点放进侧栏的命令钉住侧栏：临时滑出的侧栏随时会收走，没法在里面打字。
-    app.run_action(crate::keymap::Action::FocusSidebar);
+    app.run_action(winc_keymap::Action::FocusSidebar);
     paint(&mut app);
     assert!(app.sidebar_open());
     assert!(!app.panels.sidebar.hover_reveal);
@@ -168,7 +168,7 @@ fn turning_auto_hide_off_restores_the_always_open_sidebar() {
     assert!(app.panels.sidebar.hover_reveal);
 
     // 关掉自动隐藏：侧栏常驻，悬停滑出停用。
-    app.settings_toggle(crate::layout::Setting::SidebarAutoHide);
+    app.settings_toggle(winc_layout::Setting::SidebarAutoHide);
     paint(&mut app);
     assert!(app.sidebar_open());
     assert!(!app.panels.sidebar.hover_reveal);
@@ -221,7 +221,7 @@ fn the_hovered_sidebar_covers_the_body_underneath_it() {
 
     // 顶栏那条归标签页，从 `TOP_BAR_END` 往下才是侧栏正文。
     let sidebar = app.layout.sidebar;
-    let rows = (crate::theme::TOP_BAR_END * SCALE) as usize..(sidebar.bottom() * SCALE) as usize;
+    let rows = (winc_theme::TOP_BAR_END * SCALE) as usize..(sidebar.bottom() * SCALE) as usize;
     let cols = (sidebar.x * SCALE) as usize..(sidebar.right() * SCALE) as usize;
     let mut differing = 0;
     for row in rows {

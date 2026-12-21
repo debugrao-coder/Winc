@@ -155,7 +155,7 @@ impl App {
     ///
     /// 悬停滑出时这一排不出现：图标按固定显示的位置算，滑出时标签页从窗口左边距开始排，
     /// 图标会压在标签文字上，命中区域也会抢走标签页的点击。
-    pub(crate) fn pinned_sidebar_tabs(&self) -> Vec<(Rect, crate::layout::SidebarView)> {
+    pub(crate) fn pinned_sidebar_tabs(&self) -> Vec<(Rect, winc_layout::SidebarView)> {
         if !self.panels.sidebar.visible {
             return Vec::new();
         }
