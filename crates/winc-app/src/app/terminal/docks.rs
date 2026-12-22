@@ -218,8 +218,10 @@ impl App {
 
     /// 正在用的一栏的网格放不下一整行的零头（见 [`grid_slack`]）。
     pub(super) fn terminal_slack(&self) -> f32 {
-        let card = self.terminal_group_card_in(self.active_terminal_dock_card());
-        grid_slack(card, self.fonts.terminal_line_height)
+        grid_slack(
+            self.terminal_content_card(),
+            self.fonts.terminal_line_height,
+        )
     }
 
     /// 按各可见栏的网格尺寸启动终端，避免用另一侧面板的尺寸绘制第一屏。
@@ -458,14 +460,16 @@ impl App {
         self.request_redraw();
     }
 
-    /// 最大化面板 `dock` 后焦点放进其中：正显示辅助标签时放进它（结果列表、大纲或调试面板），
-    /// 标签不换成终端。调试面板最大化时以 [`Focus::Debug`] 占位，避免按键和输入法写入被遮挡的
+    /// 最大化面板 `dock` 后焦点放进其中：正显示辅助标签时放进它（结果列表、大纲等），标签不换成
+    /// 终端。调试面板和问题面板最大化时以 [`Focus::Debug`] 占位，避免按键和输入法写入被遮挡的
     /// 编辑区。
     pub(in crate::app) fn focus_maximized_dock(&mut self, dock: Dock) {
         match self.shown_aux_tab_in(dock) {
             Some(crate::app::AuxTab::Result(_)) => self.set_focus(Focus::SearchDock),
             Some(crate::app::AuxTab::Outline) => self.set_focus(Focus::Outline),
-            Some(crate::app::AuxTab::Debug) => self.set_focus(Focus::Debug),
+            Some(crate::app::AuxTab::Debug | crate::app::AuxTab::Problems) => {
+                self.set_focus(Focus::Debug);
+            }
             None => self.focus_terminal_dock(dock),
         }
     }

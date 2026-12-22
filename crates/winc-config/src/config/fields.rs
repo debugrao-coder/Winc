@@ -162,7 +162,7 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
     ("format", FORMAT),
     ("files", FILES),
     ("lsp", LSP),
-    ("debug", &[bool_field!("enabled", debug_enabled)]),
+    ("debug", DEBUG),
     ("plugins", super::plugins::PLUGINS),
 ];
 
@@ -202,17 +202,6 @@ pub(super) const TOP_LEVEL: &[Field] = &[
             };
             Some(Json::String(theme.to_owned()))
         },
-    },
-    Field {
-        key: "appIcon",
-        hint: Hint::String,
-        read: |config, value, name, problems| {
-            config.app_icon = value.as_str().and_then(AppIcon::from_key);
-            if config.app_icon.is_none() {
-                problems.push(t!("config-app-icon-invalid", name = name));
-            }
-        },
-        write: |config| Some(Json::String(config.app_icon?.key().into())),
     },
     string_field!("lightTheme", light_theme),
     string_field!("darkTheme", dark_theme),
@@ -966,7 +955,7 @@ mod ai;
 use ai::AI;
 mod commands;
 mod editor;
-use commands::{commands_json, read_commands, read_server_commands, server_commands_json};
+use commands::{DEBUG, commands_json, read_commands, read_server_commands, server_commands_json};
 use editor::EDITOR;
 pub(super) mod hosts;
 use hosts::{hosts_json, read_env, read_hosts, read_trimmed};

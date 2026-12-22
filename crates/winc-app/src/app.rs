@@ -5,6 +5,7 @@
 //! [`Action`](winc_keymap::Action)，或直接修改状态。
 
 pub(crate) mod animation;
+pub(crate) mod bar_buttons;
 pub(crate) mod debug;
 pub(crate) mod diff;
 pub(crate) mod editor;
@@ -37,6 +38,7 @@ use animation::{
     EXIT_FADE, FOLD_ANIMATION, PICKER_ANIMATION, POPUP_IN, POPUP_OUT, SIDEBAR_ANIMATION,
     SIDEBAR_HOVER_RELEASE, TAB_SLIDE, TREE_ANIMATION,
 };
+pub(crate) use bar_buttons::BarButtonId;
 pub(crate) use diff::{DIFF_TEXT_PAD, DiffParts, DiffTarget, HunkKind, diff_parts};
 pub use editor::PromptKind;
 pub use editor::conflict::{ConflictAction, OverwriteChoice};
@@ -54,14 +56,14 @@ pub(crate) use git::commit::{
     ActionStrip, COMMIT_ROW, CardState, CommitDrawer, CommitGroup, CommitLabels, CommitName,
     CommitOverflow, CommitParts, CommitRow, CommitRows, CommitScope, CommitSort, CommitTarget,
     DRAWER_TOP, HistoryLine, HistoryTarget, MESSAGE_LINE, MESSAGE_PAD, OtherGroup, OtherRow,
-    PeekView, StashLine, SyncState, WorktreeLine,
+    OtherRows, PeekView, StashLine, SyncState, WorktreeLine,
 };
 pub use hover::Hover;
 #[cfg(test)]
 pub(crate) use input::context_menu::MenuLabel;
 pub(crate) use input::context_menu::{
-    CHECK_COLUMN, GRID_COLS, ICON_COLUMN, MenuIcon, POPUP_PAD, PopupCell, PopupLevel, PopupMenu,
-    PopupRow, folder_level, grid_below, grid_from_below,
+    CHECK_COLUMN, FontSample, FontSamples, GRID_COLS, ICON_COLUMN, MenuIcon, POPUP_PAD, PopupCell,
+    PopupLevel, PopupMenu, PopupRow, folder_level, grid_below, grid_from_below,
 };
 pub use input::context_menu::{ContextMenu, MenuButton, MenuCommand};
 pub use input::palette::palette;
@@ -289,6 +291,8 @@ pub enum UserEvent {
     PluginDoc(Box<plugins::PluginDocEvent>),
     /// 已读取导入主题的扩展清单或配色文件。
     ThemeImportReady,
+    /// 字体菜单中的一批字体名已读出字形。
+    FontSamplesRead,
     /// 右键菜单中选中一项，参数是 `AppKit` 菜单项的编号（`tag`）。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     MenuCommand(isize),
@@ -328,6 +332,12 @@ pub enum UserEvent {
     Debug,
     /// 确认框中同意按参数所指的调试配置开始调试。
     DebugApproved(Box<debug::DebugEntry>),
+    /// 后台生成了调试配置，尚未写入文件。
+    DebugDrafted(debug::Drafted),
+    /// 确认框中同意生成调试配置。
+    DebugDraftApproved(Box<debug::Draft>),
+    /// 后台把调试配置加到了配置文件，或没有成功。
+    DebugDraftAdded(debug::Added),
     /// 提示框中回答了是否信任 Git 仓库（第一个参数）指纹为第二个参数的配置。
     GitTrust(PathBuf, u64, bool),
     /// 已取得用户 shell 的环境，格式化工具在其 `PATH` 中查找。
@@ -625,7 +635,7 @@ pub enum Focus {
     PluginInput,
     /// 文件标签页上的内联重命名输入框。
     TabRename,
-    /// 调试面板最大化时占位，避免按键与输入法写入被遮挡的编辑区。
+    /// 调试面板或问题面板最大化时占位，避免按键与输入法写入被遮挡的编辑区。
     Debug,
 }
 
@@ -1205,6 +1215,7 @@ impl App {
             UserEvent::FormatPlanned => self.poll_formatting(),
             UserEvent::ToolsPlanned => self.poll_tool_plans(),
             UserEvent::ThemeImportReady => self.finish_theme_import(),
+            UserEvent::FontSamplesRead => self.request_redraw(),
             UserEvent::FileWorked => self.poll_file_work(),
             UserEvent::GitMergeSides => self.poll_merge_sides(),
             UserEvent::GitLog => self.poll_log(),

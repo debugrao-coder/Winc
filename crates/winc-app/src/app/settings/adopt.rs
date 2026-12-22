@@ -131,9 +131,6 @@ impl App {
             self.editor
                 .set_indent_defaults(self.config.insert_spaces, self.config.tab_width);
         }
-        if old.app_icon != self.config.app_icon {
-            self.app_icon_changed();
-        }
         if theme {
             self.apply_theme(self.config.theme.unwrap_or(ThemeChoice::Auto));
         } else if terminal {
@@ -262,6 +259,7 @@ impl App {
         if inlays {
             self.lsp_inlays_changed();
         }
+        self.sync_problems_tab();
         if lsp_servers {
             self.lsp_servers_changed();
         }

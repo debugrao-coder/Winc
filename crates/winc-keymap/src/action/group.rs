@@ -233,6 +233,8 @@ impl Action {
             | FocusSidebar
             | ShowFiles
             | ShowOutline
+            | ToggleProblems
+            | OpenInBrowser
             | IncreaseFontSize
             | DecreaseFontSize
             | ResetFontSize
@@ -344,6 +346,8 @@ impl Action {
             | NextTerminal
             | PreviousTerminal
             | SplitTerminal
+            | SplitTerminalRight
+            | SplitTerminalDown
             | MoveTerminalToGroup
             | MoveTerminalToOtherDock
             | MoveTerminalToEditor
@@ -447,6 +451,8 @@ impl Action {
             | Action::NextTerminal
             | Action::PreviousTerminal
             | Action::SplitTerminal
+            | Action::SplitTerminalRight
+            | Action::SplitTerminalDown
             | Action::MoveTerminalToGroup
             | Action::MoveTerminalToOtherDock
             | Action::MoveTerminalToEditor
@@ -504,7 +510,8 @@ impl Action {
             | Action::LspHover
             | Action::LspComplete
             | Action::LspCodeActions
-            | Action::LspRename => Some(Module::Lsp),
+            | Action::LspRename
+            | Action::ToggleProblems => Some(Module::Lsp),
             _ => None,
         }
     }

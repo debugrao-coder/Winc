@@ -250,8 +250,6 @@ pub struct Config {
     pub restore_window: Option<bool>,
     /// 配色：`auto` 跟随系统，`dark` 或 `light` 强制指定。
     pub theme: Option<ThemeChoice>,
-    /// 应用图标，默认为 [`AppIcon::GraphiteBlue`]。
-    pub app_icon: Option<AppIcon>,
     /// 浅色外观时用的主题（主题的名字，如 `paper`）；没写时用默认的。
     pub light_theme: Option<String>,
     /// 深色外观时用的主题（主题的名字，如 `ember`）；没写时用默认的。
@@ -577,6 +575,8 @@ pub struct Config {
     pub plugins_enabled: Option<bool>,
     /// 是否启用调试模块，默认为否。调试在终端中运行程序，须同时启用终端模块。
     pub debug_enabled: Option<bool>,
+    /// 各调试适配器在本机的命令，键是调试配置中 `type` 的值。
+    pub debug_adapters: BTreeMap<String, String>,
     /// 插件是否启用，按插件标识保存。项目中的值只在当前项目生效。
     pub plugins_active: BTreeMap<String, bool>,
     /// 插件设置的用户值，按插件和设置标识保存。
@@ -590,6 +590,8 @@ pub struct Config {
     pub lsp_auto_start: Option<bool>,
     /// 是否显示语言服务器的内联提示（类型、参数名等），默认为是。
     pub lsp_inlay_hints: Option<bool>,
+    /// 是否在状态栏显示问题面板的开关，默认为否。
+    pub lsp_problems: Option<bool>,
     /// 语言服务器初始化握手的最长等待秒数，默认 15 秒，范围见
     /// [`Config::LSP_INITIALIZE_TIMEOUT_RANGE`]。
     pub lsp_initialize_timeout: Option<u64>,
@@ -960,61 +962,6 @@ pub struct VimMapping {
     pub keys: String,
     /// 右侧：按键记法，或命令的英文名或界面上的名称。
     pub to: String,
-}
-
-/// 应用图标的款式（`appIcon`）：底板的颜色，以及右上角的点或最后一笔的点缀色。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum AppIcon {
-    /// 蔚蓝底，白色的点。
-    Blue,
-    /// 石墨底，橙色的点。
-    GraphiteOrange,
-    /// 纯白底，橙色的点。
-    WhiteOrange,
-    /// 纯白底，蓝色的点。
-    WhiteBlueDot,
-    /// 蔚蓝底，最后一笔为青绿色。
-    BlueTeal,
-    /// 石墨底，最后一笔为蓝色。安装包里的默认图标。
-    #[default]
-    GraphiteBlue,
-    /// 纯白底，最后一笔为蓝色。
-    WhiteBlue,
-    /// 纯白底，最后一笔为青绿色。
-    WhiteTeal,
-}
-
-impl AppIcon {
-    /// 全部取值，按设置页中的顺序排列。
-    pub const ALL: [Self; 8] = [
-        Self::Blue,
-        Self::GraphiteOrange,
-        Self::WhiteOrange,
-        Self::WhiteBlueDot,
-        Self::BlueTeal,
-        Self::GraphiteBlue,
-        Self::WhiteBlue,
-        Self::WhiteTeal,
-    ];
-
-    /// 配置中的写法。
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Blue => "blue",
-            Self::GraphiteOrange => "graphite-orange",
-            Self::WhiteOrange => "white-orange",
-            Self::WhiteBlueDot => "white-blue-dot",
-            Self::BlueTeal => "blue-teal",
-            Self::GraphiteBlue => "graphite-blue",
-            Self::WhiteBlue => "white-blue",
-            Self::WhiteTeal => "white-teal",
-        }
-    }
-
-    /// 配置中写法为 `key` 的款式。
-    pub fn from_key(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|icon| icon.key() == key)
-    }
 }
 
 /// 配色方案的选择。
